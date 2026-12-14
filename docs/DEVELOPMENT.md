@@ -12,7 +12,7 @@ Requirements: macOS 11 or later and **Xcode** (not just the command line tools: 
 ./scripts/build-swift.sh --release  # same, as the real bundle → dist-swift/ClaudeUsage.app
 ./scripts/beta.sh                   # dev build next to the installed app, restart it, verify a fresh fetch
 ./scripts/deploy.sh                 # release build to /Applications (only at a release tag; --force otherwise)
-./scripts/make-dmg.sh               # release build + notarized ClaudeUsage.dmg (+ .sig if the signing key is present)
+./scripts/make-dmg.sh               # release build + notarized UsageMeter.dmg (+ .sig if the signing key is present)
 (cd swift && swift test)            # tests only
 ```
 
@@ -36,8 +36,8 @@ The **dev build** runs next to the installed app for side-by-side testing: it ha
 ## Making a release
 
 1. Bump `VERSION` in `scripts/build-swift.sh`. Commit and push.
-2. `./scripts/make-dmg.sh` creates `ClaudeUsage.dmg`, signs it with Developer ID, notarizes it (`notarytool`, keychain profile `menubar-apps-notary`), staples the ticket and checks Gatekeeper; then `ClaudeUsage.dmg.sig` (signed with `ClaudeUsage --sign-release`, then verified; after stapling, because stapling changes the DMG).
-3. Create a GitHub release with tag `vX.Y` and **both** files attached. Without the `.sig`, the in-app updater rejects the release.
+2. `./scripts/make-dmg.sh` creates `UsageMeter.dmg`, signs it with Developer ID, notarizes it (`notarytool`, keychain profile `menubar-apps-notary`), staples the ticket and checks Gatekeeper; then `UsageMeter.dmg.sig` (signed with `ClaudeUsage --sign-release`, then verified; after stapling, because stapling changes the DMG).
+3. Create a GitHub release with tag `vX.Y` and **all four** files attached: `UsageMeter.dmg` + `.sig`, and the same file as `ClaudeUsage.dmg` + `.sig` (installs up to 3.5 only look for that name). Without the `.sig`, the in-app updater rejects the release.
 
 **Code signing and notarization:** needs a *Developer ID Application* certificate in the login keychain and a notary profile (`xcrun notarytool store-credentials menubar-apps-notary --apple-id … --team-id …`). Override with `SIGN_IDENTITY` and `NOTARY_PROFILE`. The dev build gets the same hardened runtime (without a timestamp), so a hardened-runtime problem shows up in the β first; without the certificate it falls back to ad-hoc (`SIGN_IDENTITY=-` forces that). A release build without the certificate fails.
 
