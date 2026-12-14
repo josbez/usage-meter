@@ -22,6 +22,22 @@ final class UpdateParityTests: FixtureCase {
         }
     }
 
+    /// Repo renamed to usage-meter: new name first, old ClaudeUsage.dmg as fallback,
+    /// never a DMG of one name with the signature of the other.
+    func testParseReleasePrefersTheNewDmgName() {
+        func release(_ names: [String]) -> JSONObject {
+            ["tag_name": "v3.6", "assets": names.map { ["name": $0, "browser_download_url": "https://x/" + $0] }]
+        }
+        let both = parseRelease(release(["ClaudeUsage.dmg", "ClaudeUsage.dmg.sig", "UsageMeter.dmg", "UsageMeter.dmg.sig"]))
+        XCTAssertEqual(both?["dmg_url"], "https://x/UsageMeter.dmg")
+        XCTAssertEqual(both?["sig_url"], "https://x/UsageMeter.dmg.sig")
+        let old = parseRelease(release(["ClaudeUsage.dmg", "ClaudeUsage.dmg.sig"]))
+        XCTAssertEqual(old?["dmg_url"], "https://x/ClaudeUsage.dmg")
+        XCTAssertEqual(old?["sig_url"], "https://x/ClaudeUsage.dmg.sig")
+        let newWithoutSig = parseRelease(release(["UsageMeter.dmg", "ClaudeUsage.dmg.sig"]))
+        XCTAssertEqual(newWithoutSig?["sig_url"], "")
+    }
+
     func testUpdateCheckDue() {
         for c in list("update_check_due") {
             XCTAssertEqual(updateCheckDue(c["state"] as! JSONObject, now: formatter.now), c["out"] as! Bool, "\(c)")

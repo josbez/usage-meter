@@ -19,7 +19,7 @@ macOS menu bar app: how much of your AI plan is left: Claude, Claude Code, ChatG
 
 ## Install
 
-- [Download ClaudeUsage.dmg](https://github.com/josbez/claude-usage/releases/latest/download/ClaudeUsage.dmg), open it
+- [Download UsageMeter.dmg](https://github.com/josbez/usage-meter/releases/latest/download/UsageMeter.dmg), open it
 - Drag **Usage Meter** to **Applications** and open it (signed and notarized by Apple; it starts at login by itself)
 - Keychain asks for *Claude Safe Storage* (and *Claude Code-credentials* with Claude Code): choose **Always Allow**
 

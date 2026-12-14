@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds ClaudeUsage.app and packs it into a shareable DMG (+ .sig).
+# Builds ClaudeUsage.app and packs it into a shareable UsageMeter.dmg (+ .sig).
 #   ./scripts/make-dmg.sh
 # (--swift is still accepted as an argument; since task 47 there is only the Swift version)
 set -euo pipefail
@@ -18,8 +18,9 @@ chmod 755 "$STAGE"
 cp -R "$SRC" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 
-DMG=ClaudeUsage.dmg
-rm -f "$DMG" "$DMG.sig"
+DMG=UsageMeter.dmg
+LEGACY=ClaudeUsage.dmg   # name up to 3.5: older installs only look for this one
+rm -f "$DMG" "$DMG.sig" "$LEGACY" "$LEGACY.sig"
 hdiutil create -volname "Usage Meter" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 rm -rf "$STAGE"
 
@@ -44,7 +45,8 @@ echo "✓ $DMG done, notarized ($(du -h "$DMG" | cut -f1))"
 if [ -f "$HOME/.config/claude-usage/release-signing-key.pem" ]; then
     "$SRC/Contents/MacOS/ClaudeUsage" --sign-release "$DMG"
     "$SRC/Contents/MacOS/ClaudeUsage" --verify-release "$DMG" "$DMG.sig"
-    echo "  Release: upload both $DMG and $DMG.sig"
+    cp "$DMG" "$LEGACY"; cp "$DMG.sig" "$LEGACY.sig"
+    echo "  Release: upload $DMG, $DMG.sig, $LEGACY and $LEGACY.sig (same file, two names)"
 else
     echo "⚠ No signing key — $DMG is unsigned and cannot be installed via the in-app update."
 fi

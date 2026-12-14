@@ -4,13 +4,16 @@ import Foundation
 // Updates: GitHub release check and signature verification (core.py). Downloading
 // and installing is glue in the app (Updater.swift).
 
-public let updateAPIURL = URL(string: "https://api.github.com/repos/josbez/claude-usage/releases/latest")!
+public let updateAPIURL = URL(string: "https://api.github.com/repos/josbez/usage-meter/releases/latest")!
 public let updateCheckInterval: TimeInterval = 24 * 3600
 /// Refresh button: check right away, but at most this often (GitHub allows 60
 /// unauthenticated requests per hour per IP). Taak 53.
 public let manualUpdateCheckInterval: TimeInterval = 5 * 60
-public let dmgAsset = "ClaudeUsage.dmg"
+public let dmgAsset = "UsageMeter.dmg"
 public let sigAsset = dmgAsset + ".sig"
+/// The DMG name up to 3.5. Releases keep uploading it next to `dmgAsset` so older
+/// installs (which look only for this name) still update; read as a fallback here.
+public let legacyDmgAsset = "ClaudeUsage.dmg"
 
 /// Ed25519 public key for release signatures — the same key as core.py, so
 /// releases signed for the Python app are accepted here too. The private key
@@ -50,7 +53,8 @@ public func parseRelease(_ obj: Any?) -> [String: String]? {
     var version = Substring(tag)
     while let f = version.first, f == "v" || f == "V" { version.removeFirst() }
     return ["version": String(version), "html_url": o["html_url"] as? String ?? "",
-            "dmg_url": assets[dmgAsset] ?? "", "sig_url": assets[sigAsset] ?? ""]
+            "dmg_url": assets[dmgAsset] ?? assets[legacyDmgAsset] ?? "",
+            "sig_url": assets[dmgAsset] != nil ? assets[sigAsset] ?? "" : assets[legacyDmgAsset + ".sig"] ?? ""]
 }
 
 /// core.update_check_due()
