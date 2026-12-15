@@ -77,6 +77,22 @@ public func codexSnapshot(rateLimits result: JSONObject, fetchedAt: Date, now: D
         windows.append(UsageWindow(id: key, kind: kind, utilization: used, resetsAt: resets))
     }
 
+    // Model-specific limits (taak 36): every other limit id with a name, as its
+    // own window. The week if it has one, else its first window; never a guess.
+    for (limitId, value) in (byId ?? [:]).sorted(by: { $0.key < $1.key }) where limitId != codexSource {
+        guard let other = value as? JSONObject else { continue }
+        let name = [other["limitName"], other["normalModelSlug"]]
+            .compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+        guard let name else { unknown.append("limit \(limitId) without a name"); continue }
+        let candidates = ["secondary", "primary"].compactMap { other[$0] as? JSONObject }
+        let picked = candidates.first { jsonInt($0["windowDurationMins"]) == 10080 } ?? candidates.last
+        guard let w = picked, let used = jsonNumber(w["usedPercent"]) else {
+            unknown.append("limit \(limitId) without usedPercent"); continue
+        }
+        let resets = jsonNumber(w["resetsAt"]).map { Date(timeIntervalSince1970: $0) }
+        windows.append(UsageWindow(id: "limit:\(limitId)", kind: .other, utilization: used, resetsAt: resets, label: name))
+    }
+
     var plan: String? = nil
     if let p = limits["planType"] as? String, !p.isEmpty {
         if codexKnownPlans.contains(p) { plan = p } else { unknown.append("planType \(p)") }
@@ -137,8 +153,11 @@ public func snapshotJSON(_ s: SourceSnapshot, origin: String) -> JSONObject {
     var out: JSONObject = [
         "source": s.source.id, "tool": s.source.tool, "origin": origin,
         "fetched_at": iso(s.fetchedAt), "plan": s.plan ?? NSNull(),
-        "windows": s.windows.map { ["id": $0.id, "kind": $0.kind.rawValue,
-                                    "utilization": $0.utilization, "resets_at": iso($0.resetsAt)] },
+        "windows": s.windows.map { w -> JSONObject in
+            var o: JSONObject = ["id": w.id, "kind": w.kind.rawValue, "utilization": w.utilization, "resets_at": iso(w.resetsAt)]
+            if let l = w.label { o["label"] = l }
+            return o
+        },
     ]
     if let c = s.resetCredits {
         out["reset_credits"] = ["available": c.available, "next_expiry": iso(c.nextExpiry), "labels": c.labels]
@@ -155,7 +174,8 @@ public func snapshot(fromJSON obj: JSONObject, sourceId: String) -> SourceSnapsh
         guard let id = w["id"] as? String, let kind = WindowKind(rawValue: w["kind"] as? String ?? ""),
               let u = jsonNumber(w["utilization"]) else { continue }
         windows.append(UsageWindow(id: id, kind: kind, utilization: u,
-                                   resetsAt: (w["resets_at"] as? String).flatMap(parseDate)))
+                                   resetsAt: (w["resets_at"] as? String).flatMap(parseDate),
+                                   label: w["label"] as? String))
     }
     var credits: ResetCredits? = nil
     if let c = obj["reset_credits"] as? JSONObject, let n = jsonInt(c["available"]) {

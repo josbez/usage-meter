@@ -17,9 +17,12 @@ public struct UsageWindow: Equatable {
     public let kind: WindowKind
     public let utilization: Double
     public let resetsAt: Date?
+    /// A model-specific limit's name as the source gives it (Codex `limitName`
+    /// or `normalModelSlug`, taak 36); nil for the plan's own windows.
+    public let label: String?
 
-    public init(id: String, kind: WindowKind, utilization: Double, resetsAt: Date?) {
-        self.id = id; self.kind = kind; self.utilization = utilization; self.resetsAt = resetsAt
+    public init(id: String, kind: WindowKind, utilization: Double, resetsAt: Date?, label: String? = nil) {
+        self.id = id; self.kind = kind; self.utilization = utilization; self.resetsAt = resetsAt; self.label = label
     }
 }
 

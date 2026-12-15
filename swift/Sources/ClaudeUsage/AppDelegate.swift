@@ -249,7 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let handler = ScriptHandler(owner: self)
         for name in ["refresh", "close", "quit", "uninstall", "setNotifications", "startUpdate",
                      "setMenubarStyle", "setMenubarIcon", "setSeasonalFaces", "setAppearance", "setRefresh", "openStatusPage", "openResetsPage", "openFeedback", "resize",
-                     "setSourceHidden"] {
+                     "setSourceHidden", "setBreakdownOpen"] {
             config.userContentController.add(handler, name: name)
         }
         webView = WKWebView(frame: NSRect(x: 0, y: 0, width: Self.popoverWidth,
@@ -382,6 +382,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             guard let msg = body as? [String: Any], let n = msg["height"] as? NSNumber else { return }
             if msg["main"] as? Bool == true { mainHeight = CGFloat(n.doubleValue) }
             setPopoverHeight(CGFloat(n.doubleValue))
+        case "setBreakdownOpen":
+            // {id, open}: remembered per source, so the strip opens as it was left
+            guard let msg = body as? [String: Any], let id = msg["id"] as? String, isValidSourceId(id),
+                  let open = msg["open"] as? Bool else { return }
+            updateSetting(breakdownOpenKey, settingBreakdownOpen(breakdownOpen(settings), id: id, isOpen: open).sorted())
         case "setSourceHidden":
             // {id, hidden}: only ids of sources that exist
             guard let msg = body as? [String: Any], let id = msg["id"] as? String, isValidSourceId(id),

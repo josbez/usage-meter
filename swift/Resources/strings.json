@@ -201,7 +201,12 @@
       "updated": "Updated {when}",
       "used_suffix": "% used",
       "week_tooltip": "day {day} of {days} · {elapsed}% of the week elapsed · {used}% used",
-      "weekly_label": "Weekly limit"
+      "weekly_label": "Weekly limit",
+      "breakdown_show": "Show what this week consists of",
+      "breakdown_models": "Models",
+      "breakdown_share": "Share of this week's use",
+      "breakdown_of_limit": "≈ {pct}% of your weekly limit",
+      "breakdown_model_reset": "resets {when}"
     },
     "nl": {
       "ago_min": "{n} min geleden",
@@ -353,7 +358,12 @@
       "updated": "Bijgewerkt {when}",
       "used_suffix": "% gebruikt",
       "week_tooltip": "dag {day} van {days} · {elapsed}% van de week verstreken · {used}% gebruikt",
-      "weekly_label": "Weeklimiet"
+      "weekly_label": "Weeklimiet",
+      "breakdown_show": "Toon waar deze week uit bestaat",
+      "breakdown_models": "Modellen",
+      "breakdown_share": "Aandeel in je weekverbruik",
+      "breakdown_of_limit": "≈ {pct}% van je weeklimiet",
+      "breakdown_model_reset": "reset {when}"
     }
   }
 }
