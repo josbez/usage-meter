@@ -21,6 +21,7 @@
     --on-accent: #FFFFFF;      /* text on accent-fill-strong, switch knob */
     /* -- Colour: accent (the week) -- */
     --accent-blue: #4B7BEC;
+    --accent-blue-soft: #AEC4F6; /* running week/day: 45% accent on the card (no color-mix on macOS 11) */
     --time-fill: color-mix(in srgb, var(--accent-blue) 30%, var(--track));
     /* Text colours checked against WCAG 2.2 AA (4.5:1) on the white card;
        fills keep the lighter accent — their values are also given as text. */
@@ -95,6 +96,9 @@
     --size-bar: 6px;           /* week bar height */
     --size-bar-thin: 3px;      /* breakdown bars under the week (taak 36) */
     --size-tick: 2px;          /* week position tick */
+    --size-tr-col: 26px;       /* trends: one week or day column (taak 40) */
+    --size-tr-chart: 72px;     /* trends: column height at 100% */
+    --size-segmented-sm: 128px; /* the Weekly | Daily switch beside a group label */
     --size-dot: 7px;
     --size-dot-small: 6px;     /* connection row dots, gear badge */
     --size-row: 46px;          /* settings row min height */
@@ -127,6 +131,7 @@
       --muted: #ABABB0;          /* ≥4.5:1 incl. orange-tinted session card */
       --track: #3A3A3C;
       --accent-blue: #6B93F5;
+      --accent-blue-soft: #485A88;
       --time-fill: color-mix(in srgb, var(--accent-blue) 30%, var(--track));
       --accent-text: var(--accent-blue);  /* 4.72:1 on #2C2C2E */
       --status-error-text: #FF6961;       /* 4.95:1 on #2C2C2E */
@@ -518,6 +523,57 @@
   .progress-bar-fill {
     background: var(--accent-blue);
   }
+  /* Trends on the source screen (taak 40): weeks or days as columns, scrollable */
+  .tr-head { display: flex; align-items: center; justify-content: space-between; }
+  .tr-head .segmented { width: var(--size-segmented-sm); text-transform: none; letter-spacing: normal; }
+  .tr-card { padding: var(--space-10) var(--space-14) var(--space-12); display: flex; flex-direction: column; gap: var(--space-10); }
+  .tr-scroll { overflow-x: auto; scrollbar-width: none; }
+  .tr-scroll::-webkit-scrollbar { display: none; }
+  /* More than fits: opens on the newest, older ones fade in on the left */
+  .tr-scroll.more {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--space-14));
+    mask-image: linear-gradient(to right, transparent, #000 var(--space-14));
+  }
+  .tr-track {
+    display: grid; grid-auto-flow: column; grid-auto-columns: var(--size-tr-col);
+    column-gap: var(--space-6); row-gap: var(--space-4); width: max-content;
+    grid-template-rows: var(--size-tr-chart) auto auto auto auto auto auto; padding-right: var(--space-8);
+  }
+  .tr-col { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+  .tr-bar { background: var(--accent-blue); border-radius: var(--radius-bar) var(--radius-bar) 0 0; min-height: var(--space-2); }
+  .tr-bar.extra { box-shadow: inset 0 var(--size-bar-thin) 0 var(--stress-mid); }   /* orange cap = extra usage */
+  .tr-col.now .tr-bar { background: var(--accent-blue-soft); }
+  .tr-col.gap { justify-content: flex-end; }
+  .tr-col.gap::after { content: ''; border-bottom: var(--space-2) dotted var(--track); }
+  .tr-val, .tr-extra, .tr-hits, .tr-day, .tr-month, .tr-wklabel {
+    font-size: var(--text-label); text-align: center; white-space: nowrap; min-height: 1em;
+  }
+  .tr-val { color: var(--text); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+  .tr-val.gap, .tr-day, .tr-month { color: var(--muted); }
+  .tr-val.gap { font-weight: var(--weight-regular); }
+  .tr-extra, .tr-wklabel { color: var(--text); }
+  .tr-hits { color: var(--text); font-weight: var(--weight-semibold); }
+  .tr-month { font-weight: var(--weight-semibold); text-transform: uppercase; letter-spacing: var(--tracking-caps); }
+  /* Weekly: a bracket per week, centred on its bar; the date (the closing reset) sits on its right end */
+  .tr-bracket {
+    height: var(--space-4); border: var(--space-1) solid var(--icon-color); border-top: none;
+    border-radius: 0 0 var(--space-2) var(--space-2); margin: 0 calc(-0.5 * var(--space-6));
+  }
+  .tr-track.weeks .tr-day, .tr-track.weeks .tr-month { transform: translateX(calc(50% + 0.5 * var(--space-6))); }
+  /* Daily: one bracket spans the days of a week */
+  .tr-bracket.wk { margin: 0 var(--space-2); }
+  #trendsLegend { display: flex; flex-direction: column; gap: var(--space-6); }
+  #trendsLegend[hidden] { display: none; }
+  .tr-caption { display: flex; justify-content: space-between; gap: var(--space-8); font-size: var(--text-secondary); color: var(--muted); }
+  .tr-rows { display: flex; flex-direction: column; gap: var(--space-6); }
+  .tr-row { display: flex; flex-direction: column; gap: var(--space-2); }
+  .tr-line { display: flex; justify-content: space-between; gap: var(--space-8); font-size: var(--text-secondary); color: var(--muted); white-space: nowrap; }
+  .tr-line b { color: var(--text); font-weight: var(--weight-semibold); }
+  .tr-row .progress-bar-track { height: var(--size-bar-thin); }
+  .tr-row .progress-bar-fill { background: var(--icon-color); }
+  .tr-last { position: absolute; top: calc(-1 * var(--space-2)); bottom: calc(-1 * var(--space-2)); width: var(--size-tick);
+             margin-left: calc(-0.5 * var(--size-tick)); background: var(--text); border-radius: var(--space-1); }
+
   /* Only when usage covers the time fill: mark where the week is */
   .progress-bar-tick {
     position: absolute; top: 0; bottom: 0; width: var(--size-tick); margin-left: calc(-0.5 * var(--size-tick));
@@ -825,6 +881,23 @@
           </div>
         </div>
       </div>
+    </div>
+    <!-- Trends (taak 40): filled by setTrends(), hidden while there is nothing measured -->
+    <div class="settings-group" id="trendsGroup" hidden>
+      <div class="group-label tr-head"><span id="trendsTitle"></span>
+        <div class="segmented" id="trendsSwitch" role="radiogroup">
+          <button role="radio" aria-checked="true" data-view="weekly"></button>
+          <button role="radio" aria-checked="false" data-view="daily"></button>
+        </div>
+      </div>
+      <div class="card settings-card tr-card">
+        <div class="tr-scroll" id="trendsScroll"><div class="tr-track" id="trendsTrack"></div></div>
+        <div id="trendsLegend"></div>
+      </div>
+    </div>
+    <div class="settings-group" id="mixGroup" hidden>
+      <div class="group-label" id="mixTitle"></div>
+      <div class="card settings-card tr-card"><div class="tr-rows" id="mixRows"></div></div>
     </div>
     <div class="settings-group">
       <div class="card settings-card compact">
@@ -1317,6 +1390,152 @@ function renderSourceView(d, problem, statusText) {
   sw.onclick = () => onToggleSource(sw, id);
 }
 
+// Trends (taak 40): the app reads the history when a source screen opens and
+// answers with setTrends(). Shown per source as last seen meanwhile (no jump on reopen).
+let _trends = {};          // per source id
+let _trendsView = null;    // 'weekly' | 'daily' once the app said which
+
+function requestTrends(id) {
+  renderTrends();
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.loadTrends) {
+    window.webkit.messageHandlers.loadTrends.postMessage({ id: id });
+  }
+}
+
+window.setTrends = function (t) {
+  if (!t || !t.id) return;
+  _trends[t.id] = t;
+  if (_trendsView === null) _trendsView = t.view;
+  if (_view === 'source' && t.id === _sourceId) {
+    // Wait for a view swap to finish: it measures the height itself
+    const draw = () => { if (_viewAnimating) { setTimeout(draw, 50); return; } renderTrends(); reportHeight(undefined, false); };
+    draw();
+  }
+};
+
+function el(tag, cls, text, style) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  if (style) e.setAttribute('style', style);
+  return e;
+}
+
+function onTrendsView(view) {
+  _trendsView = view;
+  renderTrends();
+  reportHeight(undefined, false);
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.setTrendsView) {
+    window.webkit.messageHandlers.setTrendsView.postMessage(view);
+  }
+}
+
+function renderTrends() {
+  const t = _trends[_sourceId];
+  const group = document.getElementById('trendsGroup');
+  const mixGroup = document.getElementById('mixGroup');
+  const weeks = t ? t.weeks : [], days = t ? t.days : [];
+  // Nothing measured yet: no chart at all
+  if (!t || (!weeks.some(w => w.pct !== null) && !days.some(d => d.pct !== null))) {
+    group.hidden = true; mixGroup.hidden = true; return;
+  }
+  const view = _trendsView || t.view;
+  document.getElementById('trendsTitle').textContent = T('trends_title');
+  const sw = document.getElementById('trendsSwitch');
+  sw.setAttribute('aria-label', T('trends_view'));
+  sw.querySelectorAll('button').forEach(b => {
+    b.textContent = T('trends_' + b.dataset.view);
+    b.setAttribute('aria-checked', b.dataset.view === view ? 'true' : 'false');
+    b.onclick = () => { if (b.dataset.view !== _trendsView) onTrendsView(b.dataset.view); };
+  });
+  syncRoving();
+
+  const track = document.getElementById('trendsTrack');
+  track.textContent = '';
+  const legend = [];
+  const sym = t.currency_symbol || '';
+  const cell = (cls, text, col, row, style) =>
+    el('span', cls, text, `grid-column:${col};grid-row:${row}` + (style ? ';' + style : ''));
+  if (view === 'daily') {
+    track.className = 'tr-track days';
+    days.forEach((d, i) => {
+      const col = i + 1;
+      const c = el('div', 'tr-col' + (d.pct === null ? ' gap' : d.current ? ' now' : ''), null, `grid-column:${col};grid-row:1`);
+      c.title = d.tip;
+      // Days run 0–50% of the weekly limit: a single day never comes near 100%
+      if (d.pct) c.appendChild(el('div', 'tr-bar' + (d.extra ? ' extra' : ''), null, `height:${Math.min(100, d.pct * 2)}%`));
+      track.appendChild(c);
+      track.appendChild(cell('tr-val' + (d.pct === null ? ' gap' : ''), d.pct === null ? '–' : d.pct ? '+' + d.pct + '%' : '0', col, 2));
+      track.appendChild(cell('tr-extra', d.extra || '', col, 3));
+      track.appendChild(cell('tr-hits', d.hits ? d.hits + '×' : '', col, 4));
+      track.appendChild(cell('tr-day', d.day, col, 5));
+    });
+    (t.day_weeks || []).forEach(g => {
+      track.appendChild(cell('tr-bracket wk', null, `${g.from + 1} / ${g.to + 2}`, 6));
+      track.appendChild(cell('tr-wklabel', g.label, `${g.from + 1} / ${g.to + 2}`, 7));
+    });
+    legend.push([T('trends_legend_gain')]);
+    const marks = [days.some(d => d.hits) && T('trends_legend_hits'),
+                   days.some(d => d.extra) && T('trends_legend_extra_day', { sym: sym })].filter(Boolean);
+    if (marks.length) legend.push(marks);
+  } else {
+    track.className = 'tr-track weeks';
+    weeks.forEach((w, i) => {
+      const col = i + 1;
+      const c = el('div', 'tr-col' + (w.pct === null ? ' gap' : w.current ? ' now' : ''), null, `grid-column:${col};grid-row:1`);
+      c.title = w.tip;
+      if (w.pct !== null) c.appendChild(el('div', 'tr-bar' + (w.extra ? ' extra' : ''), null, `height:${w.pct}%`));
+      track.appendChild(c);
+      track.appendChild(cell('tr-val' + (w.pct === null ? ' gap' : ''), w.pct === null ? '–' : w.pct + '%', col, 2));
+      track.appendChild(cell('tr-extra', w.extra || '', col, 3));
+      track.appendChild(cell('tr-hits', w.full ? T('trends_full') : '', col, 4));
+      track.appendChild(cell('tr-bracket', null, col, 5));
+      track.appendChild(cell('tr-day', w.day, col, 6));
+      track.appendChild(cell('tr-month', w.month, col, 7));
+    });
+    const marks = [weeks.some(w => w.full) && T('trends_legend_full'),
+                   weeks.some(w => w.extra) && T('trends_legend_extra_week', { sym: sym })].filter(Boolean);
+    if (marks.length) legend.push(marks);
+  }
+  const box = document.getElementById('trendsLegend');
+  box.textContent = '';
+  box.hidden = legend.length === 0;
+  legend.forEach(line => {
+    const row = el('div', 'tr-caption');
+    line.forEach(txt => row.appendChild(el('span', null, txt)));
+    box.appendChild(row);
+  });
+  group.hidden = false;
+  // Open on the newest column; fade the left edge only when there is more to scroll back to
+  const scroller = document.getElementById('trendsScroll');
+  requestAnimationFrame(() => {
+    scroller.scrollLeft = scroller.scrollWidth;
+    scroller.classList.toggle('more', scroller.scrollWidth > scroller.clientWidth + 1);
+  });
+
+  // This week's mix next to last week: only in the weekly view, only with both weeks
+  const rows = document.getElementById('mixRows');
+  rows.textContent = '';
+  mixGroup.hidden = view !== 'weekly' || !(t.mix && t.mix.length);
+  if (mixGroup.hidden) return;
+  document.getElementById('mixTitle').textContent = T('trends_mix_title');
+  t.mix.forEach(m => {
+    const row = el('div', 'tr-row');
+    const line = el('div', 'tr-line');
+    line.appendChild(el('span', null, m.name));
+    const val = el('span');
+    val.appendChild(el('b', null, m.pct + '%'));
+    if (m.last !== null) val.appendChild(document.createTextNode(' · ' + T('trends_mix_last', { pct: m.last })));
+    line.appendChild(val);
+    const bar = el('div', 'progress-bar-track');
+    bar.appendChild(el('div', 'progress-bar-fill', null, `width:${m.pct}%`));
+    if (m.last !== null) bar.appendChild(el('div', 'tr-last', null, `left:${m.last}%`));
+    row.appendChild(line);
+    row.appendChild(bar);
+    rows.appendChild(row);
+  });
+}
+
 // Settings → Sources (D5): only while a source is hidden
 function renderHiddenSources(d) {
   const hidden = (d.source_rows || []).filter(r => r.hidden);
@@ -1437,6 +1656,7 @@ function showView(name, sourceId, back, instant) {
   const to = document.getElementById(VIEW_IDS[name]);
   _view = name;
   if (name === 'source' && _currentData) renderSourceView(_currentData, _problemClass, _statusText);
+  if (name === 'source') requestTrends(sourceId);
 
   const title = document.getElementById('headerTitle');
   const deeper = name !== 'main';
