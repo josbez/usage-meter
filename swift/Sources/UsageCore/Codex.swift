@@ -101,9 +101,16 @@ public func codexSnapshot(rateLimits result: JSONObject, fetchedAt: Date, now: D
     let (credits, creditUnknown) = codexResetCredits(result["rateLimitResetCredits"], now: now)
     unknown += creditUnknown
 
+    // Paid credits (taak 37): used once a plan limit is full. Only the three known fields.
+    var extras: JSONObject = [:]
+    if let c = limits["credits"] as? JSONObject {
+        extras[codexCreditsKey] = ["has_credits": truthy(c["hasCredits"]), "unlimited": truthy(c["unlimited"]),
+                                   "balance": (c["balance"] as? String) ?? jsonNumber(c["balance"]).map { $0 == $0.rounded() ? String(Int($0)) : String($0) } ?? NSNull()]
+    }
+
     let snapshot = SourceSnapshot(
         source: UsageSource(id: codexSource, tool: "codex", accountLabel: ""),
-        windows: windows, fetchedAt: fetchedAt, plan: plan, resetCredits: credits, extras: [:])
+        windows: windows, fetchedAt: fetchedAt, plan: plan, resetCredits: credits, extras: extras)
     return CodexParse(snapshot: snapshot, unknown: unknown)
 }
 
@@ -159,6 +166,7 @@ public func snapshotJSON(_ s: SourceSnapshot, origin: String) -> JSONObject {
             return o
         },
     ]
+    if let c = s.extras[codexCreditsKey] as? JSONObject { out[codexCreditsKey] = c }
     if let c = s.resetCredits {
         out["reset_credits"] = ["available": c.available, "next_expiry": iso(c.nextExpiry), "labels": c.labels]
     }
@@ -185,7 +193,12 @@ public func snapshot(fromJSON obj: JSONObject, sourceId: String) -> SourceSnapsh
     return SourceSnapshot(source: UsageSource(id: sourceId, tool: tool, accountLabel: ""),
                           windows: windows, fetchedAt: (obj["fetched_at"] as? String).flatMap(parseDate),
                           plan: obj["plan"] as? String, resetCredits: credits,
-                          extras: (obj["origin"] as? String).map { ["origin": $0] } ?? [:])
+                          extras: {
+                              var e: JSONObject = [:]
+                              if let o = obj["origin"] as? String { e["origin"] = o }
+                              if let c = obj[codexCreditsKey] as? JSONObject { e[codexCreditsKey] = c }
+                              return e
+                          }())
 }
 
 // MARK: - Fallback: Codex session files (taak 55i)

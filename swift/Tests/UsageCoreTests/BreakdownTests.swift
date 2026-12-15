@@ -103,4 +103,79 @@ final class BreakdownTests: XCTestCase {
             for lang in ["en", "nl"] { XCTAssertNotEqual(FixtureCase.strings.t(key, lang), key, "\(lang) \(key)") }
         }
     }
+
+    // MARK: taak 37
+
+    func testFormatMoney() {
+        let m = Money(amountMinor: 3719, exponent: 2, currency: "EUR")
+        XCTAssertEqual(formatMoney(m, lang: "en"), "€37.19")
+        XCTAssertEqual(formatMoney(m, lang: "nl").replacingOccurrences(of: "\u{00A0}", with: " "), "€ 37,19")
+        XCTAssertEqual(formatMoney(Money(amountMinor: 1700, exponent: 2, currency: "USD"), lang: "en"), "$17.00")
+    }
+
+    func spendLimits(enabled: Bool = true, used: Int = 3719, reached: Bool = false, weekly: Double = 60) -> JSONObject {
+        var l = claudeLimits(rows: [], weekly: weekly)
+        l["spend"] = ["enabled": enabled, "percent": 93, "severity": "critical",
+                      "used": ["amount_minor": used, "currency": "EUR", "exponent": 2],
+                      "limit": ["amount_minor": 4000, "currency": "EUR", "exponent": 2]]
+        l["extra_usage"] = ["is_enabled": enabled, "spend_limit_reached": reached]
+        return l
+    }
+
+    func testExtraUsageFromSpend() {
+        let x = extraUsage(claudeSnapshot(limits: spendLimits(), now: now))!
+        XCTAssertEqual(x.used, Money(amountMinor: 3719, exponent: 2, currency: "EUR"))
+        XCTAssertEqual(x.cap?.amountMinor, 4000)
+        XCTAssertEqual(x.percent, 93)
+        XCTAssertNil(extraUsage(claudeSnapshot(limits: spendLimits(enabled: false), now: now)), "switched off: nothing")
+    }
+
+    func testExtraUsageFallsBackToLegacyField() {
+        var l = claudeLimits(rows: [])
+        l["extra_usage"] = ["is_enabled": true, "used_credits": 1260, "monthly_limit": 4000, "currency": "EUR",
+                            "decimal_places": 2, "utilization": 31.5, "spend_limit_reached": false]
+        let x = extraUsage(claudeSnapshot(limits: l, now: now))!
+        XCTAssertEqual(x.used.amountMinor, 1260)
+        XCTAssertEqual(x.percent, 31.5)
+    }
+
+    func testExtraUsageAloneGivesABreakdown() {
+        let bd = f.weekBreakdown(claudeSnapshot(limits: spendLimits(), now: now), lang: "en")!
+        let extra = bd["extra"] as! JSONObject
+        XCTAssertEqual(extra["used"] as? String, "€37.19")
+        XCTAssertEqual(extra["cap"] as? String, "€40.00")
+        XCTAssertTrue(bd["active"] is NSNull, "week at 60%: not being spent")
+    }
+
+    func testActiveOnlyWhenAPlanLimitIsFull() {
+        let full = f.weekBreakdown(claudeSnapshot(limits: spendLimits(weekly: 100), now: now), lang: "en")!
+        XCTAssertEqual((full["active"] as? JSONObject)?["kind"] as? String, "extra")
+        let capped = f.weekBreakdown(claudeSnapshot(limits: spendLimits(reached: true, weekly: 100), now: now), lang: "en")!
+        XCTAssertTrue(capped["active"] is NSNull, "cap reached: nothing more is spent")
+        XCTAssertEqual((capped["extra"] as? JSONObject)?["reached"] as? Bool, true)
+    }
+
+    func testCodexCredits() {
+        var r = CodexTests.fixture
+        var byId = r["rateLimitsByLimitId"] as! JSONObject
+        var codex = byId["codex"] as! JSONObject
+        codex["credits"] = ["hasCredits": true, "unlimited": false, "balance": "120"]
+        byId["codex"] = codex
+        r["rateLimitsByLimitId"] = byId
+        let s = codexSnapshot(rateLimits: r, fetchedAt: now, now: now).snapshot!
+        XCTAssertEqual(paidCredits(s), PaidCredits(unlimited: false, balance: "120"))
+        let back = snapshot(fromJSON: snapshotJSON(s, origin: "app-server"), sourceId: "codex")!
+        XCTAssertEqual(paidCredits(back), PaidCredits(unlimited: false, balance: "120"), "survives the snapshot file")
+        let bd = f.weekBreakdown(back, lang: "en")!
+        XCTAssertEqual((bd["credits"] as? JSONObject)?["balance"] as? String, "120")
+        // The fixture account has no credits: no row
+        XCTAssertNil(paidCredits(codexSnapshot(rateLimits: CodexTests.fixture, fetchedAt: now, now: now).snapshot!))
+    }
+
+    func testExtraStringsInBothLanguages() {
+        for key in ["breakdown_extra", "breakdown_amount", "breakdown_cap_reached", "breakdown_credits",
+                    "breakdown_credits_left", "breakdown_credits_unlimited", "extra_active", "credits_active"] {
+            for lang in ["en", "nl"] { XCTAssertNotEqual(FixtureCase.strings.t(key, lang), key, "\(lang) \(key)") }
+        }
+    }
 }

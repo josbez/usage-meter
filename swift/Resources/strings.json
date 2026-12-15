@@ -206,7 +206,15 @@
       "breakdown_models": "Models",
       "breakdown_share": "Share of this week's use",
       "breakdown_of_limit": "≈ {pct}% of your weekly limit",
-      "breakdown_model_reset": "resets {when}"
+      "breakdown_model_reset": "resets {when}",
+      "breakdown_extra": "Extra usage this month",
+      "breakdown_amount": "{used} of {cap}",
+      "breakdown_cap_reached": "Monthly cap reached",
+      "breakdown_credits": "Credits",
+      "breakdown_credits_left": "{n} left",
+      "breakdown_credits_unlimited": "Unlimited",
+      "extra_active": "Extra usage now active",
+      "credits_active": "Credits now in use"
     },
     "nl": {
       "ago_min": "{n} min geleden",
@@ -363,7 +371,15 @@
       "breakdown_models": "Modellen",
       "breakdown_share": "Aandeel in je weekverbruik",
       "breakdown_of_limit": "≈ {pct}% van je weeklimiet",
-      "breakdown_model_reset": "reset {when}"
+      "breakdown_model_reset": "reset {when}",
+      "breakdown_extra": "Extra tegoed deze maand",
+      "breakdown_amount": "{used} van {cap}",
+      "breakdown_cap_reached": "Maandlimiet bereikt",
+      "breakdown_credits": "Credits",
+      "breakdown_credits_left": "{n} over",
+      "breakdown_credits_unlimited": "Onbeperkt",
+      "extra_active": "Extra tegoed nu actief",
+      "credits_active": "Credits nu in gebruik"
     }
   }
 }

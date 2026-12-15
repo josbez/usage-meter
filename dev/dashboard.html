@@ -446,8 +446,24 @@
   .breakdown .progress-bar-track { height: var(--size-bar-thin); }
   /* A share of the use is no limit: neutral, never the week's blue */
   .breakdown-row.share .progress-bar-fill { background: var(--icon-color); }
+  /* Extra usage (Claude) and paid credits (ChatGPT), taak 37: orange = extra usage, everywhere */
+  .breakdown-row.extra .progress-bar-fill { background: var(--stress-mid); }
+  .breakdown-note { color: var(--muted); }
+  .extra-active {
+    display: flex; align-items: center; gap: var(--space-4);
+    font-size: var(--text-secondary); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .extra-active[hidden] { display: none; }
+  .extra-active .emoji { line-height: 1; flex-shrink: 0; }
+  .extra-active b, .breakdown-line .bd-amount { color: var(--text); font-weight: var(--weight-semibold); }
+  /* Plan limit full: the extra usage fills over the full week bar */
+  .progress-bar-extra {
+    position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius-bar);
+    background: var(--stress-mid); transition: width var(--dur-fill) var(--ease-out);
+  }
+  .progress-bar-extra[hidden] { display: none; }
   @media (prefers-reduced-motion: reduce) {
-    .breakdown, .week-toggle svg { transition: none; }
+    .breakdown, .week-toggle svg, .progress-bar-extra { transition: none; }
   }
 
   .label-sm {
@@ -616,9 +632,11 @@
           </svg>
         </button>
       </div>
+      <div class="extra-active" hidden><span class="emoji" aria-hidden="true">💸</span><span class="extra-active-text"></span></div>
       <div class="progress-bar-track">
         <div class="progress-bar-time" style="width:0%"></div>
         <div class="progress-bar-fill" style="width:0%"></div>
+        <div class="progress-bar-extra" hidden style="width:0%"></div>
         <div class="progress-bar-tick" hidden></div>
       </div>
       <div class="breakdown" hidden><div class="breakdown-inner"></div></div>
@@ -1112,7 +1130,8 @@ function renderBreakdown(card, s, zero) {
   const box = strip.querySelector('.breakdown');
   const inner = box.querySelector('.breakdown-inner');
   const bd = s.breakdown;
-  const show = !!bd && !strip.hidden && ((bd.models || []).length || (bd.shares || []).length);
+  renderExtraActive(strip, bd && !strip.hidden ? bd.active : null, zero);
+  const show = !!bd && !strip.hidden && ((bd.models || []).length || (bd.shares || []).length || bd.extra || bd.credits);
   strip.classList.toggle('expandable', !!show);
   toggle.hidden = !show;
   box.hidden = !show;
@@ -1163,8 +1182,67 @@ function renderBreakdown(card, s, zero) {
     }));
   }
 
+  if (bd.extra) {
+    const x = bd.extra;
+    const row = el('div', 'breakdown-row extra');
+    const line = el('div', 'breakdown-line');
+    line.appendChild(el('span', 'bd-name model', T('breakdown_extra')));
+    line.appendChild(x.reached ? el('span', 'breakdown-note', T('breakdown_cap_reached')) : amountNode(x.used, x.cap));
+    row.appendChild(line);
+    if (has(x.pct)) row.appendChild(bar(x.pct));
+    const g = el('div', 'breakdown-group');
+    g.appendChild(row);
+    inner.appendChild(g);
+  }
+  if (bd.credits) {
+    const c = bd.credits;
+    const line = el('div', 'breakdown-line');
+    line.appendChild(el('span', 'bd-name model', T('breakdown_credits')));
+    if (c.unlimited) line.appendChild(el('span', 'bd-amount', T('breakdown_credits_unlimited')));
+    else if (has(c.balance)) line.appendChild(boldIn(T('breakdown_credits_left', { n: '\u0000' }), c.balance));
+    const row = el('div', 'breakdown-row');
+    row.appendChild(line);
+    const g = el('div', 'breakdown-group');
+    g.appendChild(row);
+    inner.appendChild(g);
+  }
+
   // The whole strip toggles; a click here never opens the source screen
   strip.onclick = e => { e.stopPropagation(); toggleBreakdown(strip, s.id); };
+}
+
+// "{used} of {cap}" with the amount spent in bold; a placeholder keeps word order per language
+function boldIn(text, value) {
+  const span = document.createElement('span');
+  const [before, after = ''] = text.split('\u0000');
+  const b = document.createElement('b');
+  b.className = 'bd-amount';
+  b.textContent = value;
+  span.append(before, b, after);
+  return span;
+}
+function amountNode(used, cap) {
+  return has(cap) ? boldIn(T('breakdown_amount', { used: '\u0000', cap: cap }), used) : boldIn('\u0000', used);
+}
+
+// Plan limit full and extra usage / credits being spent: a line in the strip
+// (open or closed) and, for extra usage with a cap, an orange fill over the week bar.
+function renderExtraActive(strip, a, zero) {
+  const line = strip.querySelector('.extra-active');
+  const text = line.querySelector('.extra-active-text');
+  const over = strip.querySelector('.progress-bar-extra');
+  line.hidden = !a;
+  over.hidden = !(a && a.kind === 'extra' && has(a.pct));
+  text.textContent = '';
+  if (!a) return;
+  if (a.kind === 'extra') {
+    text.append(T('extra_active') + ' · ', amountNode(a.used, a.cap));
+    over.style.width = (zero ? 0 : a.pct) + '%';
+  } else {
+    text.append(T('credits_active'));
+    if (a.unlimited) text.append(' · ' + T('breakdown_credits_unlimited'));
+    else if (has(a.balance)) text.append(' · ', boldIn(T('breakdown_credits_left', { n: '\u0000' }), a.balance));
+  }
 }
 
 function toggleBreakdown(strip, id) {
