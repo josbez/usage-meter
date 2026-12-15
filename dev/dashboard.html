@@ -93,6 +93,7 @@
     --size-donut-card: 64px;   /* ring on a source card (stroke 7, r 26) */
     --size-segmented: 186px;   /* every segmented control: same width, equal segments */
     --size-bar: 6px;           /* week bar height */
+    --size-bar-thin: 3px;      /* breakdown bars under the week (taak 36) */
     --size-tick: 2px;          /* week position tick */
     --size-dot: 7px;
     --size-dot-small: 6px;     /* connection row dots, gear badge */
@@ -405,6 +406,49 @@
     font-size: var(--text-secondary); color: var(--muted); white-space: nowrap;
   }
   .week-pct { font-weight: var(--weight-bold); color: var(--accent-text); }
+  /* Week strip that expands (taak 36): only when the source splits its week */
+  .week-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .week-strip.expandable { cursor: pointer; }
+  .week-strip.expandable .week-line { align-items: center; }
+  .week-strip.expandable .week-text { flex: 1; }
+  .week-toggle {
+    display: inline-flex; align-items: center; flex-shrink: 0;
+    border: none; background: none; padding: 0; color: var(--icon-color); cursor: pointer;
+    border-radius: var(--radius-bar);
+  }
+  .week-toggle[hidden] { display: none; }
+  .week-toggle:focus-visible { outline: var(--size-focus-ring) solid var(--accent-text); outline-offset: var(--space-1); }
+  .week-toggle svg { transition: transform var(--dur-base) var(--ease-out); }
+  .week-strip.open .week-toggle svg { transform: rotate(180deg); }
+  /* Grows from 0 to its content; the strip's gap is cancelled so a closed strip keeps its height */
+  .breakdown {
+    display: grid; grid-template-rows: 0fr; opacity: 0;
+    margin-top: calc(-1 * var(--space-6));
+    transition: grid-template-rows var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out);
+  }
+  .breakdown[hidden] { display: none; }
+  .week-strip.open .breakdown { grid-template-rows: 1fr; opacity: 1; }
+  .breakdown-inner { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--space-10); }
+  .breakdown-group { display: flex; flex-direction: column; gap: var(--space-6); }
+  .breakdown-group:first-child { padding-top: var(--space-10); }
+  .breakdown-label {
+    font-size: var(--text-label); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-caps);
+    text-transform: uppercase; color: var(--muted);
+  }
+  .breakdown-row { display: flex; flex-direction: column; gap: var(--space-2); }
+  .breakdown-line {
+    display: flex; justify-content: space-between; gap: var(--space-8);
+    font-size: var(--text-secondary); color: var(--muted); white-space: nowrap;
+  }
+  .breakdown-line .bd-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .breakdown-line .bd-name.model, .breakdown-line .bd-pct { color: var(--text); font-weight: var(--weight-semibold); }
+  .breakdown-line .bd-model-pct { font-weight: var(--weight-bold); color: var(--accent-text); }
+  .breakdown .progress-bar-track { height: var(--size-bar-thin); }
+  /* A share of the use is no limit: neutral, never the week's blue */
+  .breakdown-row.share .progress-bar-fill { background: var(--icon-color); }
+  @media (prefers-reduced-motion: reduce) {
+    .breakdown, .week-toggle svg { transition: none; }
+  }
 
   .label-sm {
     font-size: var(--text-label);
@@ -566,12 +610,18 @@
     <div class="week-strip">
       <div class="week-line">
         <span class="week-text"><span class="week-pct"></span> <span class="week-reset"></span></span>
+        <button class="week-toggle" hidden aria-expanded="false">
+          <svg width="11" height="11" viewBox="0 0 15 15" fill="none" aria-hidden="true">
+            <path d="M3 5.5L7.5 10 12 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
       </div>
       <div class="progress-bar-track">
         <div class="progress-bar-time" style="width:0%"></div>
         <div class="progress-bar-fill" style="width:0%"></div>
         <div class="progress-bar-tick" hidden></div>
       </div>
+      <div class="breakdown" hidden><div class="breakdown-inner"></div></div>
     </div>
   </div>
 </template>
@@ -1029,6 +1079,7 @@ function renderSourceCard(card, s, zero, problemText) {
   // it read as a second weekly percentage)
   const strip = card.querySelector('.week-strip');
   strip.hidden = !has(s.weekly_pct);
+  renderBreakdown(card, s, zero);
   if (strip.hidden) return;
   const w = Math.max(0, Math.min(100, s.weekly_pct));
   card.querySelector('.week-pct').textContent = w + '%';
@@ -1045,6 +1096,97 @@ function renderSourceCard(card, s, zero, problemText) {
   } else {
     time.style.width = '0%';
     tick.hidden = true;
+  }
+}
+
+// ---- Week strip that expands (taak 36) ----
+// Models: a limit of their own (blue, like the week). Shares: Claude's split of
+// this week's use per product (grey: a share of the use, not of the limit).
+// The open state is the user's; the app remembers it, and until the next data
+// push the local choice wins.
+const _breakdownOpen = {};
+
+function renderBreakdown(card, s, zero) {
+  const strip = card.querySelector('.week-strip');
+  const toggle = strip.querySelector('.week-toggle');
+  const box = strip.querySelector('.breakdown');
+  const inner = box.querySelector('.breakdown-inner');
+  const bd = s.breakdown;
+  const show = !!bd && !strip.hidden && ((bd.models || []).length || (bd.shares || []).length);
+  strip.classList.toggle('expandable', !!show);
+  toggle.hidden = !show;
+  box.hidden = !show;
+  inner.textContent = '';
+  if (!show) { strip.classList.remove('open'); strip.onclick = null; return; }
+
+  const open = s.id in _breakdownOpen ? _breakdownOpen[s.id] : !!s.breakdown_open;
+  strip.classList.toggle('open', open);
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.setAttribute('aria-label', T('breakdown_show'));
+  toggle.title = T('breakdown_show');
+
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const bar = pct => {
+    const track = el('div', 'progress-bar-track');
+    const fill = el('div', 'progress-bar-fill');
+    fill.style.width = (zero ? 0 : Math.max(0, Math.min(100, pct))) + '%';
+    track.appendChild(fill);
+    return track;
+  };
+  const group = (label, rows) => {
+    const g = el('div', 'breakdown-group');
+    g.appendChild(el('span', 'breakdown-label', label));
+    rows.forEach(r => g.appendChild(r));
+    inner.appendChild(g);
+  };
+  if ((bd.models || []).length) {
+    group(T('breakdown_models'), bd.models.map(m => {
+      const row = el('div', 'breakdown-row');
+      const line = el('div', 'breakdown-line');
+      line.appendChild(el('span', 'bd-name model', m.name));
+      const right = el('span');
+      right.appendChild(el('span', 'bd-model-pct', m.pct + '%'));
+      if (has(m.reset)) right.appendChild(document.createTextNode(' · ' + T('breakdown_model_reset', { when: m.reset })));
+      line.appendChild(right);
+      row.append(line, bar(m.pct));
+      return row;
+    }));
+  }
+  if ((bd.shares || []).length) {
+    group(T('breakdown_share'), bd.shares.map(r => {
+      const row = el('div', 'breakdown-row share');
+      const line = el('div', 'breakdown-line');
+      line.append(el('span', 'bd-name', r.name), el('span', 'bd-pct', r.pct + '%'));
+      row.append(line, bar(r.pct));
+      if (has(r.of_limit)) row.title = T('breakdown_of_limit', { pct: r.of_limit });
+      return row;
+    }));
+  }
+
+  // The whole strip toggles; a click here never opens the source screen
+  strip.onclick = e => { e.stopPropagation(); toggleBreakdown(strip, s.id); };
+}
+
+function toggleBreakdown(strip, id) {
+  const open = !strip.classList.contains('open');
+  _breakdownOpen[id] = open;
+  const box = strip.querySelector('.breakdown');
+  const container = document.querySelector('.container');
+  // Growing: ask for the final height first, so the popover grows while the
+  // rows fade in. Shrinking: let the rows fold away, then give the room back.
+  if (open) reportHeight(Math.ceil(container.scrollHeight + box.querySelector('.breakdown-inner').scrollHeight));
+  strip.classList.toggle('open', open);
+  strip.querySelector('.week-toggle').setAttribute('aria-expanded', String(open));
+  const settle = () => reportHeight();
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) settle();
+  else {
+    let done = false;
+    const once = () => { if (!done) { done = true; settle(); } };
+    box.addEventListener('transitionend', once, { once: true });
+    setTimeout(once, 400);   // no transitionend when nothing animated
+  }
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.setBreakdownOpen) {
+    window.webkit.messageHandlers.setBreakdownOpen.postMessage({ id: id, open: open });
   }
 }
 

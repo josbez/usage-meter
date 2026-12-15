@@ -181,6 +181,10 @@ extension UsageFormatter {
             card["resets"] = NSNull()
         }
 
+        // Week strip that expands (taak 36): only with something to split the week into
+        card["breakdown"] = weekBreakdown(s, lang: lang) ?? NSNull()
+        card["breakdown_open"] = breakdownOpen(settings).contains(s.source.id)
+
         if isPayPerUse(s) { card["note"] = strings.t("card_no_limits", lang) }
 
         // Old numbers say so on the card (a session file can be hours old).
