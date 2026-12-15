@@ -150,7 +150,9 @@ extension AppDelegate {
         log("update staged, replacing \(target.path) and restarting")
         do {
             try Self.launchSwap(staged: staged, target: target, pid: getpid(),
-                                label: Bundle.main.bundleIdentifier ?? "", logFile: paths.log)
+                                label: Bundle.main.bundleIdentifier ?? "", logFile: paths.log,
+                                testFailFirstKickstart: isDev
+                                    && CommandLine.arguments.contains("--update-test-fail-first-kickstart"))
         } catch {
             onUpdateStaged(nil, UpdateError("install", ["detail": "\(error)"], strings: strings))
             return
@@ -264,36 +266,14 @@ extension AppDelegate {
         }
     }
 
-    // Waits for the running app to exit, swaps the bundle (with rollback), restarts.
-    static let swapScript = #"""
-    #!/bin/bash
-    PID="$1"; TARGET="$2"; NEW="$3"; LABEL="$4"; LOG="$5"
-    log() { echo "$(date '+%Y-%m-%d %H:%M:%S') update: $*" >> "$LOG"; }
-    for _ in $(seq 1 60); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
-    BACKUP="$TARGET.previous"
-    rm -rf "$BACKUP"
-    if mv "$TARGET" "$BACKUP" && /usr/bin/ditto "$NEW" "$TARGET"; then
-        /usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null
-        rm -rf "$BACKUP"
-        log "new version installed"
-    else
-        rm -rf "$TARGET"
-        mv "$BACKUP" "$TARGET"
-        log "replace failed, old version restored"
-    fi
-    if /bin/launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
-        /bin/launchctl kickstart -k "gui/$(id -u)/$LABEL"
-    else
-        /usr/bin/open "$TARGET"
-    fi
-    rm -rf "$(dirname "$NEW")"
-    """#
+    // The swap script itself lives in UsageCore (`SwapScript.text`, tested).
 
     /// Start the swap script in its own session (so launchd doesn't kill it along
     /// with our LaunchAgent job); the caller must quit right after.
-    static func launchSwap(staged: URL, target: URL, pid: pid_t, label: String, logFile: URL) throws {
+    static func launchSwap(staged: URL, target: URL, pid: pid_t, label: String, logFile: URL,
+                           testFailFirstKickstart: Bool = false) throws {
         let script = staged.deletingLastPathComponent().appendingPathComponent("swap.sh")
-        try swapScript.write(to: script, atomically: true, encoding: .utf8)
+        try SwapScript.text.write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
 
         var attr: posix_spawnattr_t?
@@ -306,7 +286,9 @@ extension AppDelegate {
         for fd: Int32 in 0...2 {
             posix_spawn_file_actions_addopen(&actions, fd, "/dev/null", fd == 0 ? O_RDONLY : O_WRONLY, 0)
         }
-        let argv = ["/bin/bash", script.path, String(pid), target.path, staged.path, label, logFile.path]
+        var argv = ["/bin/bash", script.path, String(pid), target.path, staged.path, label, logFile.path]
+        // Dev-build test hook (taak 70): make the first kickstart fail.
+        if testFailFirstKickstart { argv.append(SwapScript.failFirstKickstartArg) }
         var cargs = argv.map { strdup($0) } + [nil]
         defer { cargs.forEach { free($0) } }
         var child: pid_t = 0
