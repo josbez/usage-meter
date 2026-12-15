@@ -2,6 +2,13 @@
 
 macOS menu bar app: how much of your AI plan is left: Claude, Claude Code, ChatGPT and Cursor.
 
+- Nothing to set up: it reads the AI apps you're already signed in to; no account, key or cookie to paste
+- Made for the Claude and ChatGPT apps, not just developer tools; no Terminal needed
+- macOS 11 and later, Apple Silicon or Intel
+- Signed and notarized by Apple; talks only to the services listed under [Privacy](#privacy)
+
+## What it shows
+
 - 5-hour and weekly limit, per source, with reset times (Cursor: its monthly plan usage)
 - Menu bar shows the source with the busiest session (a week or month only takes over from 90%)
 - Click a card for its connection status, or to hide it
