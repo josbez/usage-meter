@@ -249,7 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let handler = ScriptHandler(owner: self)
         for name in ["refresh", "close", "quit", "uninstall", "setNotifications", "startUpdate",
                      "setMenubarStyle", "setMenubarIcon", "setSeasonalFaces", "setAppearance", "setRefresh", "openStatusPage", "openResetsPage", "openFeedback", "resize",
-                     "setSourceHidden", "setBreakdownOpen"] {
+                     "setSourceHidden", "setBreakdownOpen", "loadTrends", "setTrendsView"] {
             config.userContentController.add(handler, name: name)
         }
         webView = WKWebView(frame: NSRect(x: 0, y: 0, width: Self.popoverWidth,
@@ -309,6 +309,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
               let text = String(data: json, encoding: .utf8) else { return }
         let fn = animated ? "openWithAnimation" : "updateData"
         webView.evaluateJavaScript("if(window.\(fn)) window.\(fn)(\(text))")
+    }
+
+    /// Trends (taak 40) for one source's screen. Claude's history holds every account
+    /// it saw: only the one logged in now. Six months back is plenty for the weeks.
+    func pushTrends(sourceId: String) {
+        let base = historyDir(for: sourceId, paths: paths)
+        let account = sourceId == claudeDesktopSource ? loadJSONObject(paths.limits)["account_email"] as? String : nil
+        let view = trendsView(settings), lang = self.lang, fmt = formatter
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let points = readHistory(base: base, since: Date().addingTimeInterval(-183 * 86400), account: account)
+            var payload = fmt.trends(points, view: view, lang: lang)
+            payload["id"] = sourceId
+            guard let json = try? JSONSerialization.data(withJSONObject: payload),
+                  let text = String(data: json, encoding: .utf8) else { return }
+            DispatchQueue.main.async {
+                self?.webView.evaluateJavaScript("if(window.setTrends) window.setTrends(\(text))")
+            }
+        }
     }
 
     func setPopoverHeight(_ height: CGFloat) {
@@ -426,6 +444,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 return
             }
             NSWorkspace.shared.open(url)
+        case "loadTrends":
+            // {id}: the source screen opened; its history is read off the main thread
+            guard let msg = body as? [String: Any], let id = msg["id"] as? String, isValidSourceId(id) else { return }
+            pushTrends(sourceId: id)
+        case "setTrendsView":
+            // "weekly" | "daily": remembered for every source screen
+            guard let view = body as? String, ["weekly", "daily"].contains(view) else { return }
+            updateSetting(trendsViewKey, view)
         case "fetchResult":
             onFetchResult(body as? String ?? "")
         default:
