@@ -152,6 +152,22 @@ The early mock-ups are retired; this is built. Every screen and state, on the de
 - **Notifications:** source name first ("ChatGPT: 5-hour limit at 80%"), same thresholds per source, one switch.
 - **Settings:** current layout with equal-width segmented controls and the menu bar preview as a line inside the Menu bar row; sources moved to their own screens (taak 65, see Components). Notifications per source follow in 55g.
 
+## Widget (designed in 83, approved 17-12-2026)
+
+Every size and state is on the canvas, page "Widget · taak 83" (boards W1–W11). The widget is SwiftUI, not the popover's HTML, but it uses the same tokens, faces and stress colours (`colorForPct`, `readableStressColor`); contrast ≥ 4.5:1 on the tinted card, light and dark.
+
+**Tokens (widget only):** `--size-widget-s` 170 (small, square) · `--size-widget-m` 364 (medium and large width) · `--size-widget-l` 376 (large height) · `--space-16` 16 (content margin, the system default) · `--radius-widget` 22 (drawn by macOS; in mock-ups only). Rings: small 68 (stroke 7), rows 28 (stroke 4), messages 56 (stroke 6). Row grid: ring 28 · name 1fr · % 46 · week 76 (large: no week column).
+
+- **Small:** one source, by default "Automatic: closest to a limit" (the menu bar's choice), or pinned in the standard "Edit Widget" sheet (AppIntent configuration, no screen of our own). Card tinted like the model card. Ring = session with face and %, reset on the right, week line with elapsed-time track and tick below. Refresh top right.
+- **Medium:** one row per visible source in popover order: ring with face, name + session reset, session % in the readable stress colour, week % with week bar. Room for three; with more, the three closest to a limit and "+N more" (`widget_more`) in the bottom bar, aligned with the names. Refresh bottom left, under the rings.
+- **Large:** all visible sources, session only, then the trend from the app's own history (taak 40 columns, "full", gaps). Trend header: source (default the source closest to a limit that has history), its week %, Weekly | Daily. Refresh top right.
+- **"Updated"** only when the data is stale (orange dot + time of the last measurement); the numbers stay.
+- **Without the app running** the widget only derives what the snapshot allows: countdowns run on, after the reset time 0% ("reset at 14:52", `widget_reset_at`, a timeline entry, no fetch), then stale. It never fetches itself (sandboxed extension).
+- **States:** not logged in and never fetched use the neutral card (`--track` ring, no face; `widget_open_app`); extra usage active = the "💸 Extra usage now active" line and the orange fill, as on the model card.
+- **Tinted desktop** (macOS 14+, accented and vibrant): colour falls away; ring, bars and trend stay legible through opacity (`widgetAccentable` on the fill, track 25%). Faces keep their colour.
+- **Interaction:** a click opens the popover (`widgetURL`); refresh is an AppIntent that fetches, or starts the app first (`openAppWhenRun`); the icon turns while busy (`--opacity-busy`).
+- **No menu bar icon** (83b): hiding the icon is only possible while at least one widget is placed (`set_show_menubar_need_widget`); the app checks at every start and fetch, and puts the icon back with a notification when the last widget goes (`notif_menubar_back_*`). Opening the app again shows the popover as a window with "Show again" on top (`menubar_hidden`, `menubar_show_again`).
+
 ## Verifying
 
 Open `dev/dashboard.html` in a browser, call `updateData({...})` with fake data (see `render()` for the fields), and look at 360 px wide in light and dark. For a refactor, snapshot the computed style and bounding box of every element in the main and settings views before and after (dark: copy the rules of the dark media query into the sheet), and compare. Then check the real popover after `./scripts/deploy.sh`.

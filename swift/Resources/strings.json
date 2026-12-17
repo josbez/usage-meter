@@ -238,7 +238,18 @@
       "trends_week_now": "This week · {pct}% so far",
       "trends_week_gap": "Week to {date} · no data",
       "trends_mix_title": "This week's use vs last week",
-      "trends_mix_last": "last week {pct}%"
+      "trends_mix_last": "last week {pct}%",
+      "widget_reset_at": "reset at {when}",
+      "widget_more": "+{n} more",
+      "widget_open_app": "Open Usage Meter to see your limits here",
+      "widget_source_auto": "Automatic: closest to a limit",
+      "set_show_menubar": "Show in menu bar",
+      "set_show_menubar_need_widget": "Add the Usage Meter widget first, then you can hide the icon.",
+      "set_show_menubar_sub": "Off: your widget shows your limits. Open Usage Meter again to get back here.",
+      "menubar_hidden": "The menu bar icon is hidden.",
+      "menubar_show_again": "Show again",
+      "notif_menubar_back_title": "Usage Meter is back in the menu bar",
+      "notif_menubar_back_body": "You removed the last widget, so the icon is back."
     },
     "nl": {
       "ago_min": "{n} min geleden",
@@ -427,7 +438,18 @@
       "trends_week_now": "Deze week · {pct}% tot nu",
       "trends_week_gap": "Week tot {date} · geen gegevens",
       "trends_mix_title": "Gebruik deze week vs vorige week",
-      "trends_mix_last": "vorige week {pct}%"
+      "trends_mix_last": "vorige week {pct}%",
+      "widget_reset_at": "reset om {when}",
+      "widget_more": "+{n} meer",
+      "widget_open_app": "Open Usage Meter om hier je limieten te zien",
+      "widget_source_auto": "Automatisch: krapste",
+      "set_show_menubar": "Toon in menubalk",
+      "set_show_menubar_need_widget": "Zet eerst de Usage Meter-widget neer, dan kun je het icoon verbergen.",
+      "set_show_menubar_sub": "Uit: je widget toont je limieten. Open Usage Meter opnieuw om hier terug te komen.",
+      "menubar_hidden": "Het menubalk-icoon is verborgen.",
+      "menubar_show_again": "Toon weer",
+      "notif_menubar_back_title": "Usage Meter staat weer in de menubalk",
+      "notif_menubar_back_body": "Je hebt de laatste widget weggehaald, dus het icoon is terug."
     }
   }
 }
