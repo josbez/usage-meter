@@ -34,6 +34,14 @@ final class SwapScriptTests: XCTestCase {
         XCTAssertTrue(s.contains("else\n    run_limited 10 /usr/bin/open \"$TARGET\""))
     }
 
+    /// Taak 83: the old widget extension stops after the swap, before the restart.
+    func testStopsOldWidgetExtension() {
+        let stop = s.range(of: "pkill -f \"$TARGET/Contents/PlugIns/UsageMeterWidget.appex/\"")
+        XCTAssertNotNil(stop)
+        XCTAssertLessThan(s.range(of: "new version installed")!.lowerBound, stop!.lowerBound)
+        XCTAssertLessThan(stop!.lowerBound, s.range(of: "launchctl kickstart -k")!.lowerBound)
+    }
+
     func testTestHookPresent() {
         XCTAssertTrue(s.contains(SwapScript.failFirstKickstartArg))
     }

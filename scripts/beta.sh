@@ -27,6 +27,8 @@ BEFORE=$(fetched_at)
 
 echo "🔄 Restarting the β..."
 pkill -f "$BIN" 2>/dev/null || true
+# The old widget extension fails every reload after a rebuild (taak 83a): stop it too
+pkill -f "ClaudeUsage Dev.app/Contents/PlugIns/UsageMeterWidget.appex/" 2>/dev/null || true
 sleep 1
 open "$APP"
 
