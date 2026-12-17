@@ -1,0 +1,47 @@
+# Usage Meter widget extension (taak 83). Only the extension builds with Xcode:
+# interactive widgets need the App Intents metadata Xcode's build step makes.
+# The app itself stays SwiftPM. scripts/build-swift.sh runs xcodegen + xcodebuild
+# and puts the .appex into the app; the .xcodeproj is generated, never committed.
+name: UsageMeterWidget
+options:
+  bundleIdPrefix: com.jos
+  deploymentTarget:
+    macOS: "12.0"   # Xcode 27 builds widgets from 12 on; the app itself stays 11
+packages:
+  UsageCore:
+    path: ..
+targets:
+  UsageMeterWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: build/Resources   # strings.json + <lang>.lproj/Localizable.strings, made by build-swift.sh
+        buildPhase: resources
+    dependencies:
+      - package: UsageCore
+        product: UsageCore
+    settings:
+      base:
+        PRODUCT_NAME: UsageMeterWidget
+        PRODUCT_BUNDLE_IDENTIFIER: $(UM_WIDGET_ID)
+        MARKETING_VERSION: $(UM_VERSION)
+        CURRENT_PROJECT_VERSION: $(UM_BUILD)
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGNING_ALLOWED: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: $(UM_DISPLAY)
+        CFBundleName: UsageMeterWidget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        UMAppGroup: $(UM_APP_GROUP)
+        UMURLScheme: $(UM_URL_SCHEME)
+        UMAppBundleID: $(UM_APP_ID)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

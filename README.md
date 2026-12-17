@@ -14,6 +14,7 @@ macOS menu bar app: how much of your AI plan is left: Claude, Claude Code, ChatG
 - Click a card for your usage over time (week by week or day by day), its connection status, or to hide it
 - Tap the week bar to see what the week consists of: per model where the plan has model limits, and per Claude product
 - Extra usage (Claude) and paid credits (ChatGPT), and when they kick in because a plan limit is full
+- Widget for the desktop and Notification Center (small, medium, large; macOS 12+, buttons and source choice on 14+)
 - Notifications at 80% / 95% session and 90% weekly
 - Signed self-updates; English and Dutch
 
@@ -46,6 +47,7 @@ macOS menu bar app: how much of your AI plan is left: Claude, Claude Code, ChatG
 - Cursor: its sign-in token is read from Cursor's own settings file, kept in memory only, never stored or refreshed
 - A hidden source isn't checked at all
 - Usage history stays on your Mac
+- The widget never goes online: it only reads the numbers the app hands it, without any account details
 
 ## Uninstall
 

@@ -11,3 +11,7 @@ CLAUDE.md
 # Swift build output
 swift/.build/
 dist-swift/
+
+# Widget extension: generated project and build output (taak 83)
+swift/Widget/UsageMeterWidget.xcodeproj/
+swift/Widget/build/

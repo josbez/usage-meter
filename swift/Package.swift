@@ -6,6 +6,8 @@ import PackageDescription
 let package = Package(
     name: "ClaudeUsage",
     platforms: [.macOS(.v11)],
+    // UsageCore as a library: the widget extension (swift/Widget, built by xcodebuild) links it too.
+    products: [.library(name: "UsageCore", targets: ["UsageCore"])],
     targets: [
         .target(name: "UsageCore"),
         .executableTarget(name: "ClaudeUsage", dependencies: ["UsageCore"]),

@@ -42,6 +42,9 @@ public enum SwapScript {
         /usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null
         rm -rf "$BACKUP"
         log "new version installed"
+        # The old widget extension keeps running and fails every reload ("Bundle version
+        # did not match", taak 83a): stop it, macOS starts the new one when needed.
+        /usr/bin/pkill -f "$TARGET/Contents/PlugIns/UsageMeterWidget.appex/" 2>/dev/null
     else
         rm -rf "$TARGET"
         mv "$BACKUP" "$TARGET"

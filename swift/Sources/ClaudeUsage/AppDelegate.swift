@@ -54,6 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// Claude Code with another account (ClaudeCodeFetching.swift, taak 43b).
     var claudeCode = ClaudeCodeFetchState()
     var cursor = CursorFetchState()
+    /// Widget (WidgetSync.swift, taak 83).
+    var widget = WidgetSyncState()
 
     // Notifications (Notifying.swift)
     var notifyCenter: UNUserNotificationCenter?
@@ -106,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         setupStatusItem()
         setupPopover()
         setupFetchWebView()
+        observeWidgetRefresh()
         // Every source at once, then each at the refresh setting
         startFetch()
         maybeFetchCodex()
@@ -198,6 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                                        settings: settings, lang: lang)
         menubarPct = t.sessionPct
         setStatusTitle(t.title)
+        syncWidget()
     }
 
     /// Sources other than the desktop app, as last stored (usage-limits/<id>.json),
