@@ -91,7 +91,7 @@ struct WeekWindow {
 }
 
 /// Points grouped by the weekly reset they count towards, oldest first.
-func weekWindows(_ points: [HistoryPoint]) -> [WeekWindow] {
+func weekWindows(_ points: [HistoryPoint], now: Date) -> [WeekWindow] {
     var windows: [WeekWindow] = []
     for p in points where p.week != nil {
         guard let r = p.weekResets else { continue }
@@ -102,10 +102,27 @@ func weekWindows(_ points: [HistoryPoint]) -> [WeekWindow] {
             windows.append(WeekWindow(end: r, points: [p]))
         }
     }
-    // Only 0% seen: right after a reset, or a window that never started (Codex moves the
-    // reset ahead until the first use). Nothing measured about that week: a gap, and no
-    // phantom week overlapping the real ones.
-    return windows.filter { $0.points.contains { ($0.week ?? 0) > 0 } }.sorted { $0.end < $1.end }
+    var kept = windows.filter { $0.points.contains { ($0.week ?? 0) > 0 } }
+    guard !kept.isEmpty else { return [] }
+    // Only 0% seen. True for the running week (what the source says now) and for a week whose
+    // reset stood still while it was measured. Not for a window that never started: Codex
+    // moves the reset ahead until the first use; that would give phantom weeks. Never a week
+    // that overlaps another one.
+    let latest = points.last { $0.week != nil && $0.weekResets != nil }
+    for w in windows where !w.points.contains(where: { ($0.week ?? 0) > 0 }) {
+        let running = w.end > now && latest.map { w.points.contains($0) } ?? false
+        guard running || resetStoodStill(w),
+              !kept.contains(where: { abs($0.end.timeIntervalSince(w.end)) < weekSeconds - resetTolerance }) else { continue }
+        kept.append(w)
+    }
+    return kept.sorted { $0.end < $1.end }
+}
+
+/// Measured for longer than the margin, while the reset moved less than that.
+func resetStoodStill(_ w: WeekWindow) -> Bool {
+    let ts = w.points.map(\.ts), resets = w.points.compactMap(\.weekResets)
+    guard let t0 = ts.min(), let t1 = ts.max(), let r0 = resets.min(), let r1 = resets.max() else { return false }
+    return t1.timeIntervalSince(t0) > resetTolerance && r1.timeIntervalSince(r0) <= resetTolerance
 }
 
 /// A drop to near 0 within a window is a reset (e.g. a reset credit used), not a dip.
@@ -136,7 +153,7 @@ public struct WeekTrend: Equatable {
 /// Every week from the first measured one to now; weeks without a measurement as gaps.
 public func weeklyTrends(_ points: [HistoryPoint], now: Date) -> [WeekTrend] {
     var out: [WeekTrend] = []
-    for w in weekWindows(points) {
+    for w in weekWindows(points, now: now) {
         if let prev = out.last {
             // Missing weeks between two measured ones (the reset can move a little)
             let missing = Int((w.end.timeIntervalSince(prev.end) / weekSeconds).rounded()) - 1
@@ -193,7 +210,7 @@ public func dailyTrends(_ points: [HistoryPoint], now: Date, timeZone: TimeZone,
 
     var gained: [Date: Int] = [:], measuredDays: Set<Date> = []
     var full: [Date: Int] = [:], extra: [Date: Int] = [:], currency: String?
-    let windows = weekWindows(points)
+    let windows = weekWindows(points, now: now)
     for w in windows {
         let pts = w.points.sorted { $0.ts < $1.ts }
         var high = 0.0

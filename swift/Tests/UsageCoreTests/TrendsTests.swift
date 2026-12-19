@@ -50,6 +50,33 @@ final class TrendsTests: XCTestCase {
         XCTAssertEqual(weeklyTrends(pts, now: at(15, 12)).map(\.pct), [30])
     }
 
+    func testRunningWeekAtZeroIsShown() {
+        // The week just reset: 0% is measured; without it last week's "full" reads as now
+        let pts = [pt(at(10, 10), week: 100, resets: reset(11)), pt(at(12, 10), week: 0, resets: reset(18))]
+        let w = weeklyTrends(pts, now: at(12, 12))
+        XCTAssertEqual(w.map(\.pct), [100, 0])
+        XCTAssertEqual(w.map(\.current), [false, true])
+        XCTAssertEqual(w.last?.end, reset(18))
+    }
+
+    func testFinishedWeekMeasuredAtZeroIsZeroNotAGap() {
+        let pts = [pt(at(4, 10), week: 40, resets: reset(4)), pt(at(6, 10), week: 0, resets: reset(11)),
+                   pt(at(10, 10), week: 0, resets: reset(11)), pt(at(14, 10), week: 30, resets: reset(18))]
+        XCTAssertEqual(weeklyTrends(pts, now: at(15, 12)).map(\.pct), [40, 0, 30])
+    }
+
+    func testMovingResetAtZeroGivesOnlyTheRunningWeek() {
+        // Codex unused since the 1st, reset always 7 days ahead, measured every 2 hours
+        let idle = stride(from: 0.0, to: 9 * 86400, by: 7200).map { s -> HistoryPoint in
+            let ts = at(5, 0).addingTimeInterval(s)
+            return pt(ts, week: 0, resets: ts.addingTimeInterval(7 * 86400))
+        }
+        let pts = [pt(at(1, 10), week: 30, resets: reset(4))] + idle
+        let w = weeklyTrends(pts, now: at(14, 0))
+        XCTAssertEqual(w.map(\.pct), [30, nil, 0])
+        XCTAssertEqual(w.filter { $0.pct == 0 }.map(\.current), [true], "one running week, no phantoms")
+    }
+
     func testRunningWeekIsCurrentAndFullIsFlagged() {
         let pts = [pt(at(8, 10), week: 100, resets: reset(11)), pt(at(11, 10), week: 100, resets: reset(11)),
                    pt(at(14, 10), week: 38, resets: reset(18))]

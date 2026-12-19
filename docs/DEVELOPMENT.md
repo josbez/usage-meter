@@ -54,6 +54,19 @@ openssl pkey -in ~/.config/claude-usage/release-signing-key.pem -pubout -outform
 
 The second command prints the public key for `updatePublicKeyHex`. A new key in an existing app means every user has to update once by hand.
 
+## Widget (taak 83)
+
+- **Two builds in one app:** the app stays SwiftPM; only the widget extension (`swift/Widget/`) builds with Xcode, because interactive widgets need the App Intents metadata (`Metadata.appintents`) that only Xcode's build step makes. `build-swift.sh` runs `xcodegen` on `swift/Widget/project.yml` (the `.xcodeproj` is generated, never committed) and `xcodebuild`, puts `UsageMeterWidget.appex` into `Contents/PlugIns/` and signs extension (sandbox + App Group) before the app (App Group), never `--deep`. Needs `brew install xcodegen`; built with Xcode 27.1. The extension links `UsageCore` as a local package product.
+- **Minimum:** extension macOS 12 (Xcode 27 builds no lower), app stays 11. macOS 14+: AppIntent configuration (source in "Edit Widget") and buttons; 12–13: the same views, automatic source, refresh as a link.
+- **Data:** after every fetch the app writes `widget-snapshot.json` to the App Group (`<team id>.<bundle id>`, team id from the certificate; `UMAppGroup` in both Info.plists). Built by `widgetSnapshot` (UsageCore): numbers, reset times, source names, trend columns; no account data (`WidgetSnapshotTests`). The extension never fetches; countdowns, a passed reset and going stale are timeline entries (`widgetTimelineDates`). The app only reloads timelines when what the widget shows changed or before it would turn stale (WidgetKit limits reloads).
+- **Clicks:** the widget opens `claudeusage://open` (β: `claudeusage-dev://`); refresh is a Darwin notification `<bundle id>.widget-refresh` while the app runs, otherwise (or when every source is stale) the link `…://refresh`, which starts the app. What the user did in the widget (Weekly | Daily, trend source, turns of the refresh icon, time of the click) is `widget-state.json` (`WidgetState`).
+- **Few timeline entries:** macOS draws every entry of every placed size before it shows the first, about 0.1 s each; 40 entries made a click take 12 s (measured 19-12-2026). `widgetTimelineDates` keeps it to about ten, and to resets and stale moments right after a click (`quick`).
+- **β:** its own extension id (`….dev.widget`), App Group and gallery name "Usage Meter β". Without a Developer ID certificate the β is built without the widget.
+- **The refresh turn:** a reload halfway cuts it short, so the app holds its reloads for `widgetTurnHold` after a click. Do not judge it with `open claudeusage-dev://refresh`: every `open` makes macOS reload the extension once more.
+- **Never leave the app away for long:** when the bundle is gone for a minute macOS removes its widgets from the desktop. `build-swift.sh` builds beside the old app and swaps at the end.
+- **After a swap:** the old extension process keeps running and fails every reload; `beta.sh` and the updater's swap script stop it (`pkill -f …/UsageMeterWidget.appex/`).
+- **Check it:** `pluginkit -m -p com.apple.widgetkit-extension -v | grep claude-usage`; extension log: `log stream --predicate 'process == "UsageMeterWidget"'`.
+
 ## UI and design system
 
 The popover is `dev/dashboard.html`. Its look is defined by the [Usage Meter design system](https://claude.ai/artifact/YXYFx4aQeGdwM7nHP78vCa) (private Claude Design artifact), implemented as design tokens in the `:root` block at the top of that file and documented in [DESIGN.md](DESIGN.md). Work from the design system; when the UI needs something it doesn't have, update the design system in the same PR (see [Design system first](DESIGN.md#design-system-first)). Also: use tokens only, keep text contrast at WCAG 2.2 AA in light and dark, and put all user text in `swift/Resources/strings.json` (Dutch and English).
