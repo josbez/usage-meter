@@ -58,7 +58,9 @@ extension AppDelegate {
         key.writtenAt = Date(timeIntervalSince1970: 0)
         for i in key.sources.indices { key.sources[i].fetchedAt = nil }
         let keyData = try? key.encoded()
-        let due = widget.lastReloadAt.map { now.timeIntervalSince($0) >= Double(max(snap.staleAfterMinutes - 3, 1)) * 60 } ?? true
+        // A refresh the user asked for always ends with a reload, also without new numbers
+        let asked = widget.refreshPending && !state.fetching
+        let due = asked || widget.lastReloadAt.map { now.timeIntervalSince($0) >= Double(max(snap.staleAfterMinutes - 3, 1)) * 60 } ?? true
         if keyData != widget.lastReloadKey || due {
             widget.lastReloadKey = keyData
             widget.lastReloadAt = now
@@ -83,8 +85,11 @@ extension AppDelegate {
         log("widget: refresh (\(origin))")
         cookieKeys.allowRetry()
         widget.refreshPending = true
+        // The button's intent turned the icon already (and reloads by itself); a link can't
+        if origin == "link", let dir = widgetContainer { try? WidgetState.click(dir) { $0.turn() } }
         startFetch()
-        if state.fetching { syncWidget() } else { widget.refreshPending = false }
+        if !state.fetching { widget.refreshPending = false }
+        if origin == "link" { syncWidget() }
     }
 
     /// claudeusage://open (a click on the widget) and claudeusage://refresh (its

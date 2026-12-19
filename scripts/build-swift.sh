@@ -25,7 +25,11 @@ else
 fi
 # NAME = the .app file and stays (the updater expects ClaudeUsage.app in the DMG);
 # DISPLAY = what users see: menu bar tooltip, notifications, Finder (taak 57b).
-APP="$OUT_DIR/$NAME.app"
+FINAL="$OUT_DIR/$NAME.app"
+# Built beside the old app and swapped at the end: while an app is gone (a build takes a
+# minute) macOS removes its widgets from the desktop.
+STAGE="$OUT_DIR/.stage"
+APP="$STAGE/$NAME.app"
 BUILD=$(date +%Y%m%d.%H%M%S)
 
 fail() { echo "✗ $*" >&2; exit 1; }
@@ -40,7 +44,7 @@ ARCHS=(--arch arm64 --arch x86_64)
 BIN="$(cd swift && swift build -c release "${ARCHS[@]}" --show-bin-path)/ClaudeUsage"
 [ -x "$BIN" ] || fail "$BIN missing after build"
 
-rm -rf "$APP"
+rm -rf "$STAGE"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/ClaudeUsage"
 cp dev/dashboard.html swift/Resources/strings.json swift/Resources/fetch.js icon/ClaudeUsage.icns "$APP/Contents/Resources/"
@@ -158,4 +162,7 @@ else
         --sign "$IDENTITY" "$APP" || fail "codesign failed"
 fi
 codesign --verify --strict --deep "$APP" || fail "code signature invalid"
+rm -rf "$STAGE/old"; [ -e "$FINAL" ] && mv "$FINAL" "$STAGE/old"
+mv "$APP" "$FINAL" || fail "swap failed (old build: $STAGE/old)"
+APP="$FINAL"; rm -rf "$STAGE"
 echo "✓ $APP ($(du -sh "$APP" | cut -f1), build $BUILD)"

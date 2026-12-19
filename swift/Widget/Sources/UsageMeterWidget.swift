@@ -10,16 +10,18 @@ struct UsageEntry: TimelineEntry {
     let snapshot: WidgetSnapshot?
     /// Small: the pinned source; large: the pinned trend source. nil = automatic.
     let pinned: String?
-    let trendView: String
+    let state: WidgetState
 }
 
 /// One timeline from one snapshot: countdowns, a passed reset and going stale
 /// are timeline entries (widgetTimelineDates); the app reloads after each fetch.
 func makeTimeline(pinned: String?) -> Timeline<UsageEntry> {
-    let snap = Shared.snapshot(), view = Shared.trendView(), now = Date()
-    let dates = snap.map { widgetTimelineDates($0, from: now) } ?? [now]
-    return Timeline(entries: dates.map { UsageEntry(date: $0, snapshot: snap, pinned: pinned, trendView: view) },
-                    policy: .atEnd)
+    let snap = Shared.snapshot(), state = Shared.state(), now = Date()
+    let quick = state.justClicked(now: now)
+    let dates = ((snap.map { widgetTimelineDates($0, from: now, quick: quick) } ?? [now])
+        + state.turnDates.filter { $0 > now }).sorted()
+    return Timeline(entries: dates.map { UsageEntry(date: $0, snapshot: snap, pinned: pinned, state: state) },
+                    policy: .after(now + (quick ? 15 * 60 : widgetCountdownHorizon)))
 }
 
 // MARK: - macOS 14+: source in "Edit Widget", buttons
@@ -64,11 +66,14 @@ struct RefreshIntent: AppIntent {
     static var title: LocalizedStringResource = "btn_refresh"
     static var isDiscoverable = false
     func perform() async throws -> some IntentResult {
+        Shared.click { $0.turn() }
         Shared.postRefresh()
         return .result()
     }
 }
 
+/// Weekly | Daily: each button carries its own view. (Not a Toggle with a SetValueIntent:
+/// macOS ran it without a value, LNActionExecutorErrorDomain 2010, so only the knob moved.)
 @available(macOS 14.0, *)
 struct TrendViewIntent: AppIntent {
     static var title: LocalizedStringResource = "trends_view"
@@ -78,7 +83,27 @@ struct TrendViewIntent: AppIntent {
     init() {}
     init(view: String) { self.view = view }
     func perform() async throws -> some IntentResult {
-        Shared.setTrendView(view)
+        let v = view
+        Shared.click { $0.trendView = v == "daily" ? "daily" : "weekly" }
+        return .result()
+    }
+}
+
+/// The source button in the trend header: the next source with history.
+@available(macOS 14.0, *)
+struct TrendSourceIntent: AppIntent {
+    static var title: LocalizedStringResource = "widget_param_source"
+    static var isDiscoverable = false
+    @Parameter(title: "widget_param_source")
+    var source: String
+    /// The "Edit Widget" choice this one was made under ("auto" or a source id)
+    @Parameter(title: "widget_param_source")
+    var configured: String
+    init() {}
+    init(source: String, configured: String) { self.source = source; self.configured = configured }
+    func perform() async throws -> some IntentResult {
+        let (id, under) = (source, configured)
+        Shared.click { $0.trendSource = id; $0.trendSourceFor = under }
         return .result()
     }
 }
@@ -86,10 +111,10 @@ struct TrendViewIntent: AppIntent {
 @available(macOS 14.0, *)
 struct ConfigurableProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> UsageEntry {
-        UsageEntry(date: Date(), snapshot: Shared.snapshot(), pinned: nil, trendView: "weekly")
+        UsageEntry(date: Date(), snapshot: Shared.snapshot(), pinned: nil, state: Shared.state())
     }
     func snapshot(for configuration: SourceConfigIntent, in context: Context) async -> UsageEntry {
-        UsageEntry(date: Date(), snapshot: Shared.snapshot(), pinned: configuration.pinned, trendView: Shared.trendView())
+        UsageEntry(date: Date(), snapshot: Shared.snapshot(), pinned: configuration.pinned, state: Shared.state())
     }
     func timeline(for configuration: SourceConfigIntent, in context: Context) async -> Timeline<UsageEntry> {
         makeTimeline(pinned: configuration.pinned)
@@ -112,7 +137,7 @@ struct ConfigurableWidget: Widget {
 
 struct StaticProvider: TimelineProvider {
     func placeholder(in context: Context) -> UsageEntry {
-        UsageEntry(date: Date(), snapshot: Shared.snapshot(), pinned: nil, trendView: "weekly")
+        UsageEntry(date: Date(), snapshot: Shared.snapshot(), pinned: nil, state: Shared.state())
     }
     func getSnapshot(in context: Context, completion: @escaping (UsageEntry) -> Void) {
         completion(placeholder(in: context))

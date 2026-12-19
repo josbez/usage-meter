@@ -34,16 +34,11 @@ enum Shared {
         snap?.lang ?? languageFrom(Locale.preferredLanguages, defaultLang: strings?.defaultLang ?? "en")
     }
 
-    // The widget's own choice (Weekly | Daily), shared by every placed widget.
-    static func trendView() -> String {
-        guard let url = container?.appendingPathComponent(widgetStateFile),
-              let o = loadJSONObject(url)["trend_view"] as? String else { return "weekly" }
-        return o == "daily" ? "daily" : "weekly"
-    }
+    static func state() -> WidgetState { container.map(WidgetState.load) ?? WidgetState() }
 
-    static func setTrendView(_ view: String) {
-        guard let url = container?.appendingPathComponent(widgetStateFile) else { return }
-        try? saveJSONObject(["trend_view": view == "daily" ? "daily" : "weekly"], to: url)
+    static func click(_ change: (inout WidgetState) -> Void) {
+        guard let dir = container else { return }
+        try? WidgetState.click(dir, change)
     }
 
     static func url(_ path: String) -> URL { URL(string: "\(scheme)://\(path)")! }

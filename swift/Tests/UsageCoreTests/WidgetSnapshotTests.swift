@@ -112,11 +112,73 @@ final class WidgetSnapshotTests: XCTestCase {
         let s = snapshot()
         let dates = widgetTimelineDates(s, from: now)
         XCTAssertEqual(dates.first, now)
-        XCTAssertTrue(dates.contains(parseDate("2026-10-07T14:40:00Z")!))
-        XCTAssertTrue(dates.contains(parseDate("2026-10-07T11:59:00Z")! + 15 * 60 + 1))
+        // Both sources stale within a minute or so: the later moment of a close pair stays
+        let stale = parseDate("2026-10-07T11:59:00Z")! + 15 * 60 + 1
+        XCTAssertTrue(dates.contains { $0 >= stale && $0 < stale + 60 })
         XCTAssertEqual(dates, dates.sorted())
-        XCTAssertLessThan(dates.count, 60)
-        XCTAssertTrue(dates.allSatisfy { $0 <= now + 24 * 3600 })
+        XCTAssertTrue(dates.allSatisfy { $0 <= now + widgetCountdownHorizon })
+        // The reset (14:40) is in the timeline that covers it
+        XCTAssertTrue(widgetTimelineDates(s, from: now + 3600).contains(parseDate("2026-10-07T14:40:00Z")!))
+        XCTAssertTrue(widgetTimelineDates(s, from: now + 3600, quick: true).contains(parseDate("2026-10-07T14:40:00Z")!))
+    }
+
+    /// Every entry costs about 0.1 s per placed size before a click shows (measured: 40 = 12 s).
+    func testTimelineStaysShort() {
+        XCTAssertLessThanOrEqual(widgetTimelineDates(snapshot(), from: now).count, 12)
+        XCTAssertLessThanOrEqual(widgetTimelineDates(snapshot(), from: now, quick: true).count, 4)
+    }
+
+    // MARK: - Clicks
+
+    func testStateKeepsOtherChoicesAndMarksClick() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        XCTAssertEqual(WidgetState.load(dir), WidgetState())
+        // The file of the first β: only the view
+        try Data(#"{"trend_view":"daily"}"#.utf8).write(to: dir.appendingPathComponent(widgetStateFile))
+        XCTAssertEqual(WidgetState.load(dir).trendView, "daily")
+        try WidgetState.click(dir, now: now) { $0.turns += 1 }
+        try WidgetState.click(dir, now: now) { $0.trendSource = "codex"; $0.trendSourceFor = "auto" }
+        let s = WidgetState.load(dir)
+        XCTAssertEqual(s.trendView, "daily")
+        XCTAssertEqual(s.turns, 1)
+        XCTAssertTrue(s.justClicked(now: now + 5))
+        XCTAssertFalse(s.justClicked(now: now + 60))
+        XCTAssertEqual(s.trendPin(configured: nil), "codex")
+        XCTAssertEqual(s.trendPin(configured: "claude-desktop"), "claude-desktop", "a later Edit Widget choice wins")
+    }
+
+    func testRefreshIconTurnsOnceInThirds() {
+        var s = WidgetState()
+        XCTAssertEqual(s.angle(at: now), 0)
+        s.turn(now: now)
+        XCTAssertEqual(s.angle(at: now), 120, "the first picture after the click already differs")
+        XCTAssertEqual(s.turnDates.map { s.angle(at: $0) }, [120, 240, 360])
+        XCTAssertEqual(s.angle(at: now + 3600), 360, "stays, never turns back")
+        s.turn(now: now + 3600)
+        XCTAssertEqual(s.angle(at: now + 3600), 480)
+        XCTAssertEqual(s.angle(at: now + 7200), 720)
+    }
+
+    func testNextTrendSourceCycles() {
+        let points = [HistoryPoint(ts: parseDate("2026-10-07T10:00:00Z")!, week: 61, weekResets: parseDate("2026-10-09T07:00:00Z"))]
+        let both = f().widgetViews(snapshot(history: [claudeDesktopSource: points, codexSource: points]))
+        XCTAssertEqual(widgetNextTrendSource(both, after: claudeDesktopSource), codexSource)
+        XCTAssertEqual(widgetNextTrendSource(both, after: codexSource), claudeDesktopSource)
+        let one = f().widgetViews(snapshot(history: [claudeDesktopSource: points]))
+        XCTAssertNil(widgetNextTrendSource(one, after: claudeDesktopSource))
+    }
+
+    /// One source with an expired sign-in must not turn refresh into "start the app".
+    func testOneStaleSourceStillAsksTheApp() {
+        var s = snapshot()
+        s.sources[1].fetchedAt = now - 3 * 86400
+        XCTAssertTrue(widgetAppAnswers(s, f().widgetViews(s)))
+        s.sources[0].fetchedAt = now - 3600
+        XCTAssertFalse(widgetAppAnswers(s, f().widgetViews(s)))
+        s = snapshot(); s.appRunning = false
+        XCTAssertFalse(widgetAppAnswers(s, f().widgetViews(s)))
     }
 
     func testWeekElapsed() {

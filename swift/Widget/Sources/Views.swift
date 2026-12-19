@@ -28,6 +28,8 @@ struct Tokens {
         fullColor ? Self.rgb(mixRGB(dark ? (107, 147, 245) : (75, 123, 236), dark ? (58, 58, 60) : (234, 234, 234), 0.3))
                   : Color.primary.opacity(0.4)
     }
+    /// Active segment: the card; on a tinted desktop see-through, or its text disappears
+    var segment: Color { fullColor ? cardBg : Color.primary.opacity(0.25) }
     var icon: Color { fullColor ? Self.hex(dark ? 0x9A9A9E : 0x8A8A8A) : .secondary } // --icon-color
     var stale: Color { Self.hex(0xFF9500) }      // --status-stale
     var stressMid: Color { fullColor ? Self.hex(0xFF9500) : .primary } // --stress-mid
@@ -116,10 +118,18 @@ struct Content: View {
     let family: WidgetFamily
     let tokens: Tokens
     let interactive: Bool
+    let lang: String
+    let fmt: UsageFormatter?
+    let views: [WidgetSourceView]
 
-    var lang: String { Shared.lang(entry.snapshot) }
-    var fmt: UsageFormatter? { Shared.strings.map { UsageFormatter(strings: $0, now: entry.date) } }
-    var views: [WidgetSourceView] { entry.snapshot.flatMap { s in fmt?.widgetViews(s) } ?? [] }
+    init(entry: UsageEntry, family: WidgetFamily, tokens: Tokens, interactive: Bool) {
+        self.entry = entry; self.family = family; self.tokens = tokens; self.interactive = interactive
+        lang = Shared.lang(entry.snapshot)
+        let fmt = Shared.strings.map { UsageFormatter(strings: $0, now: entry.date) }
+        self.fmt = fmt
+        views = entry.snapshot.flatMap { s in fmt?.widgetViews(s) } ?? []
+    }
+
     func t(_ key: String, _ kw: [String: Any] = [:]) -> String { Shared.t(key, lang, kw) }
 
     static func smallSource(_ entry: UsageEntry) -> WidgetSourceView? {
@@ -142,19 +152,20 @@ struct Content: View {
     // MARK: Buttons
 
     /// Refresh: an AppIntent the running app answers (Darwin notification); when the
-    /// app is not running (or its numbers are stale, so it may have died) a link
-    /// that starts it, so the button always does something.
+    /// app is not running (or may have died: every source is stale) a link that starts
+    /// it, so the button always does something. Each click is one full turn in
+    /// three steps: WidgetKit only goes from one entry to the next, it cannot keep spinning.
     @ViewBuilder var refresh: some View {
         let busy = entry.snapshot?.fetching ?? false
         let icon = Image(systemName: "arrow.clockwise")
             .font(.system(size: Size.secondary, weight: .medium))
             .foregroundColor(tokens.icon)
-            .rotationEffect(.degrees(busy ? 140 : 0))
+            .modifier(Turn(angle: entry.state.angle(at: entry.date)))
             .opacity(busy ? Size.busyOpacity : 1)
             .frame(width: Size.button, height: Size.button)
             .contentShape(Rectangle())
             .accessibilityLabel(t("btn_refresh"))
-        let appAlive = (entry.snapshot?.appRunning ?? false) && !views.contains { $0.updated != nil }
+        let appAlive = entry.snapshot.map { widgetAppAnswers($0, views) } ?? false
         if #available(macOS 14.0, *), interactive, appAlive {
             Button(intent: RefreshIntent()) { icon }.buttonStyle(.plain)
         } else {
@@ -188,8 +199,10 @@ struct Content: View {
                             Text("\(v.pct ?? 0)%")
                                 .font(.system(size: (v.pct ?? 0) >= 100 ? Size.title : Size.valueLg, weight: .semibold).monospacedDigit())
                                 .foregroundColor(tokens.readable(v.pct ?? 0, tint: stressTint))
+                                .rolling(v.pct ?? 0)
                         }
                     }
+                    .id(v.id)   // another source fades in; its number is no rise or fall
                     VStack(alignment: .leading, spacing: Size.space1) {
                         Text(t(v.isMonth ? "card_month_plain" : "card_session_plain"))
                         if let at = v.resetAt {
@@ -200,6 +213,7 @@ struct Content: View {
                     }
                     .font(.system(size: Size.caption)).foregroundColor(tokens.muted).lineLimit(1)
                     .minimumScaleFactor(0.75)   // "over 2u 40m" next to a 100% ring
+                    .still()
                 }
                 Spacer(minLength: 0)
                 if let u = v.updated {
@@ -217,6 +231,7 @@ struct Content: View {
                         .font(.system(size: Size.caption)).lineLimit(1)
                         WeekBar(pct: w, elapsed: v.weekElapsed, extra: v.extraPct, tokens: tokens)
                     }
+                    .id(v.id)
                 }
             }
         }
@@ -234,6 +249,7 @@ struct Content: View {
         (Text("\(pct)%").fontWeight(.semibold).foregroundColor(tokens.accentText)
             + Text(" " + t("card_week_plain")).foregroundColor(tokens.muted))
             .font(.system(size: Size.caption))
+            .rolling(pct)
     }
 
     // MARK: Medium (W2, W6, W8)
@@ -263,12 +279,14 @@ struct Content: View {
                 Text(v.name).font(.system(size: Size.body, weight: .semibold)).foregroundColor(tokens.text)
                 Text(v.extraText.map { "💸 " + $0 } ?? fmt?.widgetCaption(v, lang: lang) ?? "")
                     .font(.system(size: Size.caption)).foregroundColor(tokens.muted)
+                    .still()
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(v.pct.map { "\($0)%" } ?? "—")
                 .font(.system(size: Size.title, weight: .semibold).monospacedDigit())
                 .foregroundColor(tokens.readable(v.pct ?? 0, tint: 0))
+                .rolling(v.pct ?? 0)
                 .frame(width: Size.rowPct, alignment: .trailing)
             if week {
                 VStack(alignment: .leading, spacing: Size.space4) {
@@ -288,7 +306,7 @@ struct Content: View {
     // MARK: Large (W3)
 
     var large: some View {
-        let trendSource = widgetTrendSource(views, pinned: entry.pinned)
+        let trendSource = widgetTrendSource(views, pinned: entry.state.trendPin(configured: entry.pinned))
         let trend = trendSource.flatMap { s in entry.snapshot?.sources.first { $0.id == s.id }?.trend }
         return VStack(alignment: .leading, spacing: Size.space10) {
             HStack(spacing: Size.space8) {
@@ -301,8 +319,9 @@ struct Content: View {
             }
             if let trendSource, let trend {
                 Rectangle().fill(tokens.track).frame(height: Size.space1)
-                TrendView(source: trendSource, trend: trend, view: entry.trendView, interactive: interactive,
-                          tokens: tokens, t: t)
+                TrendView(source: trendSource, trend: trend, view: entry.state.trendView,
+                          next: widgetNextTrendSource(views, after: trendSource.id), configured: entry.pinned ?? "auto",
+                          interactive: interactive, tokens: tokens, t: t)
             } else {
                 Spacer(minLength: 0)
             }
@@ -359,13 +378,14 @@ struct Ring<Inner: View>: View {
         ZStack {
             Circle().inset(by: stroke / 2)
                 .stroke(pct == nil ? tokens.track : tokens.stressTrack(p, tint: tint), lineWidth: stroke)
-            if p > 0 {
-                Circle().inset(by: stroke / 2)
-                    .trim(from: 0, to: CGFloat(min(p, 100)) / 100)
-                    .stroke(tokens.stress(p), style: StrokeStyle(lineWidth: stroke, lineCap: p >= 100 ? .butt : .round))
-                    .rotationEffect(.degrees(-90))
-                    .accentable()
-            }
+            // Always there (invisible at 0%), so the fill grows instead of appearing
+            Circle().inset(by: stroke / 2)
+                .trim(from: 0, to: CGFloat(min(p, 100)) / 100)
+                .stroke(tokens.stress(p), style: StrokeStyle(lineWidth: stroke, lineCap: p >= 100 ? .butt : .round))
+                .rotationEffect(.degrees(-90))
+                .opacity(p > 0 ? 1 : 0)
+                .motion(Motion.fill, value: p)
+                .accentable()
             inner()
         }
         .frame(width: size, height: size)
@@ -389,7 +409,8 @@ struct WeekBar: View {
                     RoundedRectangle(cornerRadius: Size.radiusBar).fill(tokens.timeFill).frame(width: w * CGFloat(e) / 100)
                 }
                 RoundedRectangle(cornerRadius: Size.radiusBar).fill(tokens.accentBlue)
-                    .frame(width: w * CGFloat(min(max(pct, 0), 100)) / 100).accentable()
+                    .frame(width: w * CGFloat(min(max(pct, 0), 100)) / 100)
+                    .motion(Motion.fill, value: pct).accentable()
                 if let e = elapsed, Double(pct) >= e {
                     Rectangle().fill(tokens.text).frame(width: Size.tick).offset(x: w * CGFloat(e) / 100 - Size.tick / 2)
                 }
@@ -408,6 +429,9 @@ struct TrendView: View {
     let source: WidgetSourceView
     let trend: WidgetTrend
     let view: String
+    /// The source the header's button goes to; nil = only one source with history, no button
+    let next: String?
+    let configured: String
     let interactive: Bool
     let tokens: Tokens
     let t: (String, [String: Any]) -> String
@@ -416,9 +440,7 @@ struct TrendView: View {
         let cols = view == "daily" ? trend.days : trend.weeks
         VStack(alignment: .leading, spacing: Size.space6) {
             HStack(spacing: Size.space8) {
-                Text(source.name).font(.system(size: Size.caption, weight: .semibold)).foregroundColor(tokens.text)
-                    .padding(.horizontal, Size.space8).padding(.vertical, Size.space2)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(tokens.track))
+                sourceButton
                 if let w = source.weekPct {
                     (Text("\(w)%").fontWeight(.semibold).foregroundColor(tokens.accentText)
                         + Text(" " + t("card_week_plain", [:])).foregroundColor(tokens.muted))
@@ -432,23 +454,44 @@ struct TrendView: View {
                 ForEach(Array(cols.enumerated()), id: \.offset) { _, c in column(c) }
             }
             .frame(maxHeight: .infinity, alignment: .bottom)
+            .id(source.id + view)   // another chart fades in; bars only grow within one
         }
     }
 
-    @ViewBuilder var segmented: some View {
-        HStack(spacing: 0) {
-            ForEach(["weekly", "daily"], id: \.self) { v in segment(v) }
+    /// Looks like a button only where it is one.
+    @ViewBuilder var sourceButton: some View {
+        let name = Text(source.name).font(.system(size: Size.caption, weight: .semibold)).foregroundColor(tokens.text)
+        if #available(macOS 14.0, *), interactive, let next {
+            Button(intent: TrendSourceIntent(source: next, configured: configured)) {
+                HStack(spacing: Size.space4) {
+                    name
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: Size.label - 2, weight: .semibold))
+                        .foregroundColor(tokens.muted)
+                }
+                .padding(.horizontal, Size.space8).padding(.vertical, Size.space2)
+                .background(RoundedRectangle(cornerRadius: 6).fill(tokens.track))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            name
         }
-        .padding(Size.space2)
-        .background(RoundedRectangle(cornerRadius: 7).fill(tokens.track))
+    }
+
+    var segmented: some View {
+        HStack(spacing: 0) { segment("weekly"); segment("daily") }
+            .padding(Size.space2)
+            .background(RoundedRectangle(cornerRadius: 7).fill(tokens.track))
     }
 
     @ViewBuilder func segment(_ v: String) -> some View {
+        let active = v == view
         let label = Text(t("trends_" + v, [:]))
-            .font(.system(size: Size.caption, weight: v == view ? .semibold : .regular))
+            .font(.system(size: Size.caption, weight: active ? .semibold : .regular))
             .foregroundColor(tokens.text)
             .padding(.horizontal, Size.space8).padding(.vertical, Size.space2)
-            .background(RoundedRectangle(cornerRadius: 5).fill(v == view ? tokens.cardBg : Color.clear))
+            .background(RoundedRectangle(cornerRadius: 5).fill(active ? tokens.segment : Color.clear))
+            .contentShape(Rectangle())
         if #available(macOS 14.0, *), interactive {
             Button(intent: TrendViewIntent(view: v)) { label }.buttonStyle(.plain)
         } else {
@@ -476,6 +519,7 @@ struct TrendView: View {
                         RoundedRectangle(cornerRadius: Size.radiusBar)
                             .fill(c.current ? tokens.accentSoft : tokens.accentBlue)
                             .frame(height: max(Size.space2, g.size.height * height))
+                            .motion(Motion.fill, value: c.pct ?? 0)
                             .accentable()
                     }
                 }
@@ -490,7 +534,44 @@ struct TrendView: View {
     }
 }
 
+// MARK: - Motion (macOS 14+; older widgets change without it)
+
+enum Motion {
+    static let fill = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.6)   // --ease-out, --dur-fill
+    static let third = Animation.linear(duration: widgetTurnStep)              // a third of --dur-spin
+}
+
+struct MotionModifier<V: Equatable>: ViewModifier {
+    let animation: Animation
+    let value: V
+    @Environment(\.accessibilityReduceMotion) var reduce
+    func body(content: Self.Content) -> some View { content.animation(reduce ? nil : animation, value: value) }
+}
+
+/// The refresh icon's turn; stands still with reduced motion.
+struct Turn: ViewModifier {
+    let angle: Double
+    @Environment(\.accessibilityReduceMotion) var reduce
+    func body(content: Self.Content) -> some View {
+        content.rotationEffect(.degrees(reduce ? 0 : angle)).animation(reduce ? nil : Motion.third, value: angle)
+    }
+}
+
 extension View {
+    func motion<V: Equatable>(_ a: Animation, value: V) -> some View { modifier(MotionModifier(animation: a, value: value)) }
+
+    /// Digits roll up or down to a new percentage.
+    @ViewBuilder func rolling(_ value: Int) -> some View {
+        if #available(macOS 14.0, *) {
+            contentTransition(.numericText(value: Double(value))).motion(Motion.fill, value: value)
+        } else { self }
+    }
+
+    /// Countdowns change without the default blur: no movement without news.
+    @ViewBuilder func still() -> some View {
+        if #available(macOS 14.0, *) { contentTransition(.identity) } else { self }
+    }
+
     /// The fill keeps the accent on a tinted desktop (macOS 14+).
     @ViewBuilder func accentable() -> some View {
         if #available(macOS 14.0, *) { self.widgetAccentable() } else { self }

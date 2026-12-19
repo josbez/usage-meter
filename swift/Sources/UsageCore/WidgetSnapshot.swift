@@ -9,7 +9,7 @@ import Foundation
 
 /// File names in the App Group container.
 public let widgetSnapshotFile = "widget-snapshot.json"
-/// Written by the widget itself (its Weekly | Daily choice); the app never reads it.
+/// What the user did in the widget (WidgetState).
 public let widgetStateFile = "widget-state.json"
 
 /// Info.plist keys shared by app and extension (set by build-swift.sh).
@@ -282,21 +282,113 @@ public func widgetTrendSource(_ views: [WidgetSourceView], pinned: String?) -> W
     return widgetSmallSource(withTrend, pinned: nil)
 }
 
-/// When the widget must look different without a new snapshot: every minute for a
-/// quarter of an hour (countdowns), every 5 minutes up to two hours, and at each
-/// reset and the moment each source goes stale. Sorted, unique, starting at `from`.
-public func widgetTimelineDates(_ snap: WidgetSnapshot, from: Date, horizon: TimeInterval = 24 * 3600) -> [Date] {
-    var dates: Set<Date> = [from]
-    for m in 1...15 { dates.insert(from + Double(m) * 60) }
-    for m in stride(from: 20, through: 120, by: 5) { dates.insert(from + Double(m) * 60) }
+/// When the widget must look different without a new snapshot: each reset, the moment a
+/// source goes stale, and the countdown (every 5 minutes while fresh, then every half
+/// hour up to `widgetCountdownHorizon`). Few on purpose: macOS draws every entry of every
+/// placed size before it shows the first (about 0.1 s each; 40 entries made a click take
+/// 12 s). `quick`, right after a click, leaves the countdown out.
+/// Sorted, starting at `from`; moments within a minute of each other share the later one.
+public func widgetTimelineDates(_ snap: WidgetSnapshot, from: Date, quick: Bool = false) -> [Date] {
+    let end = from + widgetCountdownHorizon
+    var dates: [Date] = []
+    if !quick { dates = [5, 10, 15, 45, 75, 105].map { from + Double($0) * 60 } }
     for s in snap.sources {
-        for r in [s.main?.resetsAt, s.week?.resetsAt].compactMap({ $0 }) where r > from { dates.insert(r) }
-        if let f = s.fetchedAt {
-            let stale = f + Double(snap.staleAfterMinutes) * 60 + 1
-            if stale > from { dates.insert(stale) }
-        }
+        dates += [s.main?.resetsAt, s.week?.resetsAt].compactMap { $0 }
+        if let f = s.fetchedAt { dates.append(f + Double(snap.staleAfterMinutes) * 60 + 1) }
     }
-    return dates.filter { $0 <= from + horizon }.sorted()
+    var out: [Date] = []
+    for d in dates.filter({ $0 > from && $0 <= end }).sorted() {
+        if let last = out.last, d.timeIntervalSince(last) < 60 { out[out.count - 1] = d } else { out.append(d) }
+    }
+    return [from] + out
+}
+
+/// How far one timeline reaches; after it the widget asks for a new one (also without the app).
+public let widgetCountdownHorizon: TimeInterval = 2 * 3600
+
+/// What the user last did in the widget, shared by every placed widget (App Group).
+public struct WidgetState: Codable, Equatable {
+    public var trendView = "weekly"
+    /// Trend source picked with the button in the large widget, valid for the "Edit Widget"
+    /// choice it was made under: changing that choice later wins again.
+    public var trendSource: String?
+    public var trendSourceFor: String?
+    /// Whole turns of the refresh icon: one more per click.
+    public var turns = 0
+    public var turnedAt: Date?
+    /// The last click: its timeline must be quick.
+    public var clickedAt: Date?
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        trendView = try c.decodeIfPresent(String.self, forKey: .trendView) == "daily" ? "daily" : "weekly"
+        trendSource = try c.decodeIfPresent(String.self, forKey: .trendSource)
+        trendSourceFor = try c.decodeIfPresent(String.self, forKey: .trendSourceFor)
+        turns = try c.decodeIfPresent(Int.self, forKey: .turns) ?? 0
+        turnedAt = try c.decodeIfPresent(Date.self, forKey: .turnedAt)
+        clickedAt = try c.decodeIfPresent(Date.self, forKey: .clickedAt)
+    }
+
+    public static func load(_ dir: URL) -> WidgetState {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent(widgetStateFile)) else { return WidgetState() }
+        return (try? d.decode(WidgetState.self, from: data)) ?? WidgetState()
+    }
+
+    /// Reads, changes and writes the state, and marks the click.
+    public static func click(_ dir: URL, now: Date = Date(), _ change: (inout WidgetState) -> Void) throws {
+        var s = load(dir)
+        change(&s)
+        s.clickedAt = now
+        let e = JSONEncoder()
+        e.keyEncodingStrategy = .convertToSnakeCase
+        try e.encode(s).write(to: dir.appendingPathComponent(widgetStateFile), options: .atomic)
+    }
+
+    /// A refresh click: the icon makes one more turn.
+    public mutating func turn(now: Date = Date()) { turns += 1; turnedAt = now }
+
+    /// The moments of a turn: three thirds, each its own timeline entry. macOS fades from one
+    /// entry's picture to the next, so a single step of 360° shows nothing. The first third is
+    /// in the first picture after the click; the others wait until that picture is there.
+    public var turnDates: [Date] {
+        turnedAt.map { [$0, $0 + widgetTurnDelay, $0 + widgetTurnDelay + widgetTurnStep] } ?? []
+    }
+
+    /// The icon's angle at one moment; only ever grows, so it never turns back.
+    public func angle(at date: Date) -> Double {
+        let done = turnDates.filter { $0 <= date }.count
+        return Double(turns) * 360 - (turnedAt == nil ? 0 : Double(3 - done) * 120)
+    }
+
+    public func justClicked(now: Date) -> Bool {
+        clickedAt.map { abs(now.timeIntervalSince($0)) < 15 } ?? false
+    }
+
+    /// The large widget's trend source: the button's choice, else the configured one.
+    public func trendPin(configured: String?) -> String? {
+        trendSource != nil && trendSourceFor == (configured ?? "auto") ? trendSource : configured
+    }
+}
+
+let widgetTurnDelay: TimeInterval = 1.2   // a reload takes 0.6-1 s
+public let widgetTurnStep: TimeInterval = 1.0 / 3   // a third of --dur-spin
+
+/// The next source with history after `current` (the large widget's source button); nil with fewer than two.
+public func widgetNextTrendSource(_ views: [WidgetSourceView], after current: String) -> String? {
+    let ids = views.filter(\.hasTrend).map(\.id)
+    guard ids.count > 1, let i = ids.firstIndex(of: current) else { return nil }
+    return ids[(i + 1) % ids.count]
+}
+
+/// Ask the app through the notification, or start it with the link? One source whose
+/// numbers are old says nothing (its sign-in may have expired); only when every source
+/// is stale the app may be gone.
+public func widgetAppAnswers(_ snap: WidgetSnapshot, _ views: [WidgetSourceView]) -> Bool {
+    snap.appRunning && views.contains { $0.updated == nil }
 }
 
 // MARK: - Stress colours (mirror colorForPct / readableStressColor in dev/dashboard.html)
