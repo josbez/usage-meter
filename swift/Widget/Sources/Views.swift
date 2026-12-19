@@ -154,13 +154,14 @@ struct Content: View {
 
     /// Refresh: an AppIntent the running app answers (Darwin notification); when the
     /// app is not running (or may have died: every source is stale) a link that starts
-    /// it, so the button always does something. A click dims the icon. No
-    /// turning: WidgetKit only fades from one picture to the next, so a turn stutters.
+    /// it, so the button always does something. Each click is one full turn;
+    /// WidgetKit only animates from one picture to the next, it cannot keep spinning.
     @ViewBuilder var refresh: some View {
-        let busy = (entry.snapshot?.fetching ?? false) || entry.state.refreshDimmed(at: entry.date)
-        let icon = Image(systemName: "arrow.clockwise")
-            .font(.system(size: Size.secondary, weight: .medium))
-            .foregroundColor(tokens.icon)
+        let busy = (entry.snapshot?.fetching ?? false)
+        let icon = RefreshIcon()
+            .stroke(tokens.icon, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+            .frame(width: RefreshIcon.size, height: RefreshIcon.size)
+            .modifier(Turn(angle: Double(entry.state.turns) * 360))
             .opacity(busy ? Size.busyOpacity : 1)
             .frame(width: Size.button, height: Size.button)
             .contentShape(Rectangle())
@@ -539,6 +540,7 @@ struct TrendView: View {
 
 enum Motion {
     static let fill = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.6)   // --ease-out, --dur-fill
+    static let spin = Animation.easeInOut(duration: 1)                        // --dur-spin
 }
 
 struct MotionModifier<V: Equatable>: ViewModifier {
@@ -546,6 +548,30 @@ struct MotionModifier<V: Equatable>: ViewModifier {
     let value: V
     @Environment(\.accessibilityReduceMotion) var reduce
     func body(content: Self.Content) -> some View { content.animation(reduce ? nil : animation, value: value) }
+}
+
+/// The popover's refresh icon (dashboard.html, 15 x 15). Drawn here because the circle of the
+/// system symbol is not in the middle of its box, and macOS fades a turned symbol instead of
+/// turning it; a shape turns smoothly.
+struct RefreshIcon: Shape {
+    static let size: CGFloat = 13
+    func path(in rect: CGRect) -> Path {
+        let k = rect.width / 15
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * k, y: rect.minY + y * k) }
+        var p = Path()
+        p.addArc(center: pt(7.5, 7.5), radius: 6 * k, startAngle: .zero, endAngle: .degrees(318.7), clockwise: false)
+        p.move(to: pt(13.5, 2.5)); p.addLine(to: pt(13.5, 5.5)); p.addLine(to: pt(10.5, 5.5))
+        return p
+    }
+}
+
+/// The refresh icon's turn; stands still with reduced motion.
+struct Turn: ViewModifier {
+    let angle: Double
+    @Environment(\.accessibilityReduceMotion) var reduce
+    func body(content: Self.Content) -> some View {
+        content.rotationEffect(.degrees(reduce ? 0 : angle)).animation(reduce ? nil : Motion.spin, value: angle)
+    }
 }
 
 extension View {

@@ -74,7 +74,7 @@ public struct WidgetSnapshot: Codable, Equatable {
     public var version: Int
     public var lang: String
     public var writtenAt: Date
-    /// The app is fetching right now (the refresh icon is dimmed).
+    /// The app is fetching right now (the refresh icon turns).
     public var fetching: Bool
     /// False once the app quit normally (the refresh button then starts it).
     public var appRunning: Bool
@@ -313,8 +313,8 @@ public struct WidgetState: Codable, Equatable {
     /// choice it was made under: changing that choice later wins again.
     public var trendSource: String?
     public var trendSourceFor: String?
-    /// The last click on refresh: the icon dims for a moment, also when the fetch is done at once.
-    public var refreshedAt: Date?
+    /// Whole turns of the refresh icon: one more per click.
+    public var turns = 0
     /// The last click: its timeline must be quick.
     public var clickedAt: Date?
 
@@ -325,7 +325,7 @@ public struct WidgetState: Codable, Equatable {
         trendView = try c.decodeIfPresent(String.self, forKey: .trendView) == "daily" ? "daily" : "weekly"
         trendSource = try c.decodeIfPresent(String.self, forKey: .trendSource)
         trendSourceFor = try c.decodeIfPresent(String.self, forKey: .trendSourceFor)
-        refreshedAt = try c.decodeIfPresent(Date.self, forKey: .refreshedAt)
+        turns = try c.decodeIfPresent(Int.self, forKey: .turns) ?? 0
         clickedAt = try c.decodeIfPresent(Date.self, forKey: .clickedAt)
     }
 
@@ -346,14 +346,6 @@ public struct WidgetState: Codable, Equatable {
         try e.encode(s).write(to: dir.appendingPathComponent(widgetStateFile), options: .atomic)
     }
 
-    /// When the icon is back to full after a click on refresh (a timeline entry of its own).
-    public var refreshDimEnd: Date? { refreshedAt.map { $0 + widgetRefreshDim } }
-
-    public func refreshDimmed(at date: Date) -> Bool {
-        guard let start = refreshedAt, let end = refreshDimEnd else { return false }
-        return date >= start && date < end
-    }
-
     public func justClicked(now: Date) -> Bool {
         clickedAt.map { abs(now.timeIntervalSince($0)) < 15 } ?? false
     }
@@ -364,7 +356,9 @@ public struct WidgetState: Codable, Equatable {
     }
 }
 
-let widgetRefreshDim: TimeInterval = 2   // a reload takes 0.6-1 s, so it shows for about one
+/// After a refresh click the app holds its own reloads this long (a reload 0.6-1 s, then the
+/// turn of 1 s): another reload halfway would cut the turn short.
+public let widgetTurnHold: TimeInterval = 2.2
 
 /// The sources to choose from in the large widget's trend header: exactly two with history
 /// stand next to each other. One leaves nothing to choose, more do not fit; then "Edit Widget" decides.

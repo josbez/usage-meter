@@ -13,8 +13,10 @@ struct WidgetSyncState {
     var history: [String: [HistoryPoint]] = [:]
     var historyReadAt: Date?
     var observing = false
-    /// The widget asked for a refresh: dim its icon until the fetch ends.
+    /// The widget asked for a refresh: show its icon turning until the fetch ends.
     var refreshPending = false
+    /// No reloads before this: the refresh icon is turning.
+    var holdUntil: Date?
 }
 
 extension AppDelegate {
@@ -53,6 +55,10 @@ extension AppDelegate {
             log("widget: writing snapshot failed: \(error)")
             return
         }
+        if appRunning, let hold = widget.holdUntil {
+            if now < hold { return }   // widgetRefresh syncs again when the turn is done
+            widget.holdUntil = nil
+        }
         // What the widget draws, without the clock fields that change on every fetch
         var key = snap
         key.writtenAt = Date(timeIntervalSince1970: 0)
@@ -85,11 +91,13 @@ extension AppDelegate {
         log("widget: refresh (\(origin))")
         cookieKeys.allowRetry()
         widget.refreshPending = true
-        // The button's intent dimmed the icon already (and reloads by itself); a link can't
-        if origin == "link", let dir = widgetContainer { try? WidgetState.click(dir) { $0.refreshedAt = Date() } }
+        // The button's intent turned the icon already (and reloads by itself); a link can't
+        if origin == "link", let dir = widgetContainer { try? WidgetState.click(dir) { $0.turns += 1 } }
+        widget.holdUntil = Date() + widgetTurnHold
         startFetch()
-        if !state.fetching { widget.refreshPending = false }
-        if origin == "link" { syncWidget() }
+        syncWidget()
+        if origin == "link" { WidgetCenter.shared.reloadAllTimelines() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + widgetTurnHold + 0.05) { [weak self] in self?.syncWidget() }
     }
 
     /// claudeusage://open (a click on the widget) and claudeusage://refresh (its

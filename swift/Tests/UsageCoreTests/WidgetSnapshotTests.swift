@@ -138,25 +138,15 @@ final class WidgetSnapshotTests: XCTestCase {
         // The file of the first β: only the view
         try Data(#"{"trend_view":"daily"}"#.utf8).write(to: dir.appendingPathComponent(widgetStateFile))
         XCTAssertEqual(WidgetState.load(dir).trendView, "daily")
-        try WidgetState.click(dir, now: now) { $0.refreshedAt = self.now }
+        try WidgetState.click(dir, now: now) { $0.turns += 1 }
         try WidgetState.click(dir, now: now) { $0.trendSource = "codex"; $0.trendSourceFor = "auto" }
         let s = WidgetState.load(dir)
         XCTAssertEqual(s.trendView, "daily")
-        XCTAssertEqual(s.refreshedAt, now)
+        XCTAssertEqual(s.turns, 1)
         XCTAssertTrue(s.justClicked(now: now + 5))
         XCTAssertFalse(s.justClicked(now: now + 60))
         XCTAssertEqual(s.trendPin(configured: nil), "codex")
         XCTAssertEqual(s.trendPin(configured: "claude-desktop"), "claude-desktop", "a later Edit Widget choice wins")
-    }
-
-    func testRefreshIconDimsForAMoment() {
-        var s = WidgetState()
-        XCTAssertFalse(s.refreshDimmed(at: now))
-        XCTAssertNil(s.refreshDimEnd)
-        s.refreshedAt = now
-        XCTAssertTrue(s.refreshDimmed(at: now + 1))
-        XCTAssertFalse(s.refreshDimmed(at: s.refreshDimEnd!))
-        XCTAssertFalse(s.refreshDimmed(at: now - 1))
     }
 
     func testTrendChoicesOnlyWithTwoSources() {
