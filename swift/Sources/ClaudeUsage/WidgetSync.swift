@@ -13,7 +13,7 @@ struct WidgetSyncState {
     var history: [String: [HistoryPoint]] = [:]
     var historyReadAt: Date?
     var observing = false
-    /// The widget asked for a refresh: show its icon turning until the fetch ends.
+    /// The widget asked for a refresh: dim its icon until the fetch ends.
     var refreshPending = false
 }
 
@@ -85,8 +85,8 @@ extension AppDelegate {
         log("widget: refresh (\(origin))")
         cookieKeys.allowRetry()
         widget.refreshPending = true
-        // The button's intent turned the icon already (and reloads by itself); a link can't
-        if origin == "link", let dir = widgetContainer { try? WidgetState.click(dir) { $0.turn() } }
+        // The button's intent dimmed the icon already (and reloads by itself); a link can't
+        if origin == "link", let dir = widgetContainer { try? WidgetState.click(dir) { $0.refreshedAt = Date() } }
         startFetch()
         if !state.fetching { widget.refreshPending = false }
         if origin == "link" { syncWidget() }

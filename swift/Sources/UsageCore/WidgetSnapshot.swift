@@ -74,7 +74,7 @@ public struct WidgetSnapshot: Codable, Equatable {
     public var version: Int
     public var lang: String
     public var writtenAt: Date
-    /// The app is fetching right now (the refresh icon turns).
+    /// The app is fetching right now (the refresh icon is dimmed).
     public var fetching: Bool
     /// False once the app quit normally (the refresh button then starts it).
     public var appRunning: Bool
@@ -313,9 +313,8 @@ public struct WidgetState: Codable, Equatable {
     /// choice it was made under: changing that choice later wins again.
     public var trendSource: String?
     public var trendSourceFor: String?
-    /// Whole turns of the refresh icon: one more per click.
-    public var turns = 0
-    public var turnedAt: Date?
+    /// The last click on refresh: the icon dims for a moment, also when the fetch is done at once.
+    public var refreshedAt: Date?
     /// The last click: its timeline must be quick.
     public var clickedAt: Date?
 
@@ -326,8 +325,7 @@ public struct WidgetState: Codable, Equatable {
         trendView = try c.decodeIfPresent(String.self, forKey: .trendView) == "daily" ? "daily" : "weekly"
         trendSource = try c.decodeIfPresent(String.self, forKey: .trendSource)
         trendSourceFor = try c.decodeIfPresent(String.self, forKey: .trendSourceFor)
-        turns = try c.decodeIfPresent(Int.self, forKey: .turns) ?? 0
-        turnedAt = try c.decodeIfPresent(Date.self, forKey: .turnedAt)
+        refreshedAt = try c.decodeIfPresent(Date.self, forKey: .refreshedAt)
         clickedAt = try c.decodeIfPresent(Date.self, forKey: .clickedAt)
     }
 
@@ -348,20 +346,12 @@ public struct WidgetState: Codable, Equatable {
         try e.encode(s).write(to: dir.appendingPathComponent(widgetStateFile), options: .atomic)
     }
 
-    /// A refresh click: the icon makes one more turn.
-    public mutating func turn(now: Date = Date()) { turns += 1; turnedAt = now }
+    /// When the icon is back to full after a click on refresh (a timeline entry of its own).
+    public var refreshDimEnd: Date? { refreshedAt.map { $0 + widgetRefreshDim } }
 
-    /// The moments of a turn: three thirds, each its own timeline entry. macOS fades from one
-    /// entry's picture to the next, so a single step of 360° shows nothing. The first third is
-    /// in the first picture after the click; the others wait until that picture is there.
-    public var turnDates: [Date] {
-        turnedAt.map { [$0, $0 + widgetTurnDelay, $0 + widgetTurnDelay + widgetTurnStep] } ?? []
-    }
-
-    /// The icon's angle at one moment; only ever grows, so it never turns back.
-    public func angle(at date: Date) -> Double {
-        let done = turnDates.filter { $0 <= date }.count
-        return Double(turns) * 360 - (turnedAt == nil ? 0 : Double(3 - done) * 120)
+    public func refreshDimmed(at date: Date) -> Bool {
+        guard let start = refreshedAt, let end = refreshDimEnd else { return false }
+        return date >= start && date < end
     }
 
     public func justClicked(now: Date) -> Bool {
@@ -374,8 +364,7 @@ public struct WidgetState: Codable, Equatable {
     }
 }
 
-let widgetTurnDelay: TimeInterval = 1.2   // a reload takes 0.6-1 s
-public let widgetTurnStep: TimeInterval = 1.0 / 3   // a third of --dur-spin
+let widgetRefreshDim: TimeInterval = 2   // a reload takes 0.6-1 s, so it shows for about one
 
 /// The sources to choose from in the large widget's trend header: exactly two with history
 /// stand next to each other. One leaves nothing to choose, more do not fit; then "Edit Widget" decides.

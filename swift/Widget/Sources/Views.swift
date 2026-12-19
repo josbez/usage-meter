@@ -154,14 +154,13 @@ struct Content: View {
 
     /// Refresh: an AppIntent the running app answers (Darwin notification); when the
     /// app is not running (or may have died: every source is stale) a link that starts
-    /// it, so the button always does something. Each click is one full turn in
-    /// three steps: WidgetKit only goes from one entry to the next, it cannot keep spinning.
+    /// it, so the button always does something. A click dims the icon. No
+    /// turning: WidgetKit only fades from one picture to the next, so a turn stutters.
     @ViewBuilder var refresh: some View {
-        let busy = entry.snapshot?.fetching ?? false
+        let busy = (entry.snapshot?.fetching ?? false) || entry.state.refreshDimmed(at: entry.date)
         let icon = Image(systemName: "arrow.clockwise")
             .font(.system(size: Size.secondary, weight: .medium))
             .foregroundColor(tokens.icon)
-            .modifier(Turn(angle: entry.state.angle(at: entry.date)))
             .opacity(busy ? Size.busyOpacity : 1)
             .frame(width: Size.button, height: Size.button)
             .contentShape(Rectangle())
@@ -540,7 +539,6 @@ struct TrendView: View {
 
 enum Motion {
     static let fill = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.6)   // --ease-out, --dur-fill
-    static let third = Animation.linear(duration: widgetTurnStep)              // a third of --dur-spin
 }
 
 struct MotionModifier<V: Equatable>: ViewModifier {
@@ -548,15 +546,6 @@ struct MotionModifier<V: Equatable>: ViewModifier {
     let value: V
     @Environment(\.accessibilityReduceMotion) var reduce
     func body(content: Self.Content) -> some View { content.animation(reduce ? nil : animation, value: value) }
-}
-
-/// The refresh icon's turn; stands still with reduced motion.
-struct Turn: ViewModifier {
-    let angle: Double
-    @Environment(\.accessibilityReduceMotion) var reduce
-    func body(content: Self.Content) -> some View {
-        content.rotationEffect(.degrees(reduce ? 0 : angle)).animation(reduce ? nil : Motion.third, value: angle)
-    }
 }
 
 extension View {

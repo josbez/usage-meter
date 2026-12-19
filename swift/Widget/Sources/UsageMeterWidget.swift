@@ -19,7 +19,7 @@ func makeTimeline(pinned: String?) -> Timeline<UsageEntry> {
     let snap = Shared.snapshot(), state = Shared.state(), now = Date()
     let quick = state.justClicked(now: now)
     let dates = ((snap.map { widgetTimelineDates($0, from: now, quick: quick) } ?? [now])
-        + state.turnDates.filter { $0 > now }).sorted()
+        + [state.refreshDimEnd].compactMap { $0 }.filter { $0 > now }).sorted()
     return Timeline(entries: dates.map { UsageEntry(date: $0, snapshot: snap, pinned: pinned, state: state) },
                     policy: .after(now + (quick ? 15 * 60 : widgetCountdownHorizon)))
 }
@@ -66,7 +66,7 @@ struct RefreshIntent: AppIntent {
     static var title: LocalizedStringResource = "btn_refresh"
     static var isDiscoverable = false
     func perform() async throws -> some IntentResult {
-        Shared.click { $0.turn() }
+        Shared.click { $0.refreshedAt = Date() }
         Shared.postRefresh()
         return .result()
     }
