@@ -161,13 +161,13 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(s.angle(at: now + 7200), 720)
     }
 
-    func testNextTrendSourceCycles() {
+    func testTrendChoicesOnlyWithTwoSources() {
         let points = [HistoryPoint(ts: parseDate("2026-10-07T10:00:00Z")!, week: 61, weekResets: parseDate("2026-10-09T07:00:00Z"))]
         let both = f().widgetViews(snapshot(history: [claudeDesktopSource: points, codexSource: points]))
-        XCTAssertEqual(widgetNextTrendSource(both, after: claudeDesktopSource), codexSource)
-        XCTAssertEqual(widgetNextTrendSource(both, after: codexSource), claudeDesktopSource)
+        XCTAssertEqual(widgetTrendChoices(both).map(\.id), [claudeDesktopSource, codexSource])
+        XCTAssertTrue(widgetTrendChoices(both + both.prefix(1)).isEmpty, "three do not fit")
         let one = f().widgetViews(snapshot(history: [claudeDesktopSource: points]))
-        XCTAssertNil(widgetNextTrendSource(one, after: claudeDesktopSource))
+        XCTAssertTrue(widgetTrendChoices(one).isEmpty)
     }
 
     /// One source with an expired sign-in must not turn refresh into "start the app".

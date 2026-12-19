@@ -64,6 +64,7 @@ enum Size {
     // Type: --text-*
     static let face: CGFloat = 14, faceXS: CGFloat = 11, valueLg: CGFloat = 20, title: CGFloat = 15
     static let body: CGFloat = 13, secondary: CGFloat = 12, caption: CGFloat = 11, label: CGFloat = 10
+    static let trendLabel: CGFloat = 9       // --text-trend-widget: the widest label fits its column unscaled
     // Row grid: ring 28 · name 1fr · % 46 · week 76
     static let rowRing: CGFloat = 28, rowPct: CGFloat = 46, rowWeek: CGFloat = 76
 }
@@ -306,23 +307,27 @@ struct Content: View {
     // MARK: Large (W3)
 
     var large: some View {
-        let trendSource = widgetTrendSource(views, pinned: entry.state.trendPin(configured: entry.pinned))
+        let choices = widgetTrendChoices(views)
+        // A click only counts while there is a choice on screen
+        let pin = choices.isEmpty ? entry.pinned : entry.state.trendPin(configured: entry.pinned)
+        let trendSource = widgetTrendSource(views, pinned: pin)
         let trend = trendSource.flatMap { s in entry.snapshot?.sources.first { $0.id == s.id }?.trend }
         return VStack(alignment: .leading, spacing: Size.space10) {
-            HStack(spacing: Size.space8) {
-                updatedLabel(fmt?.widgetUpdated(views))
-                Spacer(minLength: 0)
-                refresh
-            }
             VStack(alignment: .leading, spacing: Size.space8) {
                 ForEach(views.prefix(5), id: \.id) { row($0, week: false) }
             }
             if let trendSource, let trend {
                 Rectangle().fill(tokens.track).frame(height: Size.space1)
                 TrendView(source: trendSource, trend: trend, view: entry.state.trendView,
-                          next: widgetNextTrendSource(views, after: trendSource.id), configured: entry.pinned ?? "auto",
+                          choices: choices, configured: entry.pinned ?? "auto",
                           interactive: interactive, tokens: tokens, t: t)
             } else {
+                Spacer(minLength: 0)
+            }
+            // Bottom bar as in medium: refresh under the rings
+            HStack(spacing: Size.space8) {
+                refresh.padding(.horizontal, Size.space4)
+                updatedLabel(fmt?.widgetUpdated(views))
                 Spacer(minLength: 0)
             }
         }
@@ -429,8 +434,8 @@ struct TrendView: View {
     let source: WidgetSourceView
     let trend: WidgetTrend
     let view: String
-    /// The source the header's button goes to; nil = only one source with history, no button
-    let next: String?
+    /// The two sources to choose from; empty = the name as plain text
+    let choices: [WidgetSourceView]
     let configured: String
     let interactive: Bool
     let tokens: Tokens
@@ -440,14 +445,9 @@ struct TrendView: View {
         let cols = view == "daily" ? trend.days : trend.weeks
         VStack(alignment: .leading, spacing: Size.space6) {
             HStack(spacing: Size.space8) {
-                sourceButton
-                if let w = source.weekPct {
-                    (Text("\(w)%").fontWeight(.semibold).foregroundColor(tokens.accentText)
-                        + Text(" " + t("card_week_plain", [:])).foregroundColor(tokens.muted))
-                        .font(.system(size: Size.caption))
-                }
+                sources
                 Spacer(minLength: 0)
-                segmented
+                weeklyDaily
             }
             .lineLimit(1)
             HStack(alignment: .bottom, spacing: Size.space6) {
@@ -458,45 +458,47 @@ struct TrendView: View {
         }
     }
 
-    /// Looks like a button only where it is one.
-    @ViewBuilder var sourceButton: some View {
-        let name = Text(source.name).font(.system(size: Size.caption, weight: .semibold)).foregroundColor(tokens.text)
-        if #available(macOS 14.0, *), interactive, let next {
-            Button(intent: TrendSourceIntent(source: next, configured: configured)) {
-                HStack(spacing: Size.space4) {
-                    name
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: Size.label - 2, weight: .semibold))
-                        .foregroundColor(tokens.muted)
-                }
-                .padding(.horizontal, Size.space8).padding(.vertical, Size.space2)
-                .background(RoundedRectangle(cornerRadius: 6).fill(tokens.track))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+    /// Looks like a control only where there is something to choose.
+    @ViewBuilder var sources: some View {
+        if choices.isEmpty {
+            Text(source.name).font(.system(size: Size.caption, weight: .semibold)).foregroundColor(tokens.text)
         } else {
-            name
+            segmented {
+                ForEach(choices, id: \.id) { s in
+                    let label = segment(s.name, active: s.id == source.id)
+                    if #available(macOS 14.0, *), interactive {
+                        Button(intent: TrendSourceIntent(source: s.id, configured: configured)) { label }.buttonStyle(.plain)
+                    } else { label }
+                }
+            }
         }
     }
 
-    var segmented: some View {
-        HStack(spacing: 0) { segment("weekly"); segment("daily") }
+    var weeklyDaily: some View {
+        segmented {
+            ForEach(["weekly", "daily"], id: \.self) { v in
+                let label = segment(t("trends_" + v, [:]), active: v == view)
+                if #available(macOS 14.0, *), interactive {
+                    Button(intent: TrendViewIntent(view: v)) { label }.buttonStyle(.plain)
+                } else { label }
+            }
+        }
+    }
+
+    func segmented<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        HStack(spacing: 0, content: content)
             .padding(Size.space2)
             .background(RoundedRectangle(cornerRadius: 7).fill(tokens.track))
     }
 
-    @ViewBuilder func segment(_ v: String) -> some View {
-        let active = v == view
-        let label = Text(t("trends_" + v, [:]))
+    func segment(_ text: String, active: Bool) -> some View {
+        Text(text)
             .font(.system(size: Size.caption, weight: active ? .semibold : .regular))
             .foregroundColor(tokens.text)
             .padding(.horizontal, Size.space8).padding(.vertical, Size.space2)
             .background(RoundedRectangle(cornerRadius: 5).fill(active ? tokens.segment : Color.clear))
             .contentShape(Rectangle())
-        if #available(macOS 14.0, *), interactive {
-            Button(intent: TrendViewIntent(view: v)) { label }.buttonStyle(.plain)
-        } else {
-            label
-        }
+            .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     func column(_ c: WidgetTrendColumn) -> some View {
@@ -524,9 +526,9 @@ struct TrendView: View {
                     }
                 }
             }
-            Text(value).font(.system(size: Size.label, weight: c.pct == nil ? .regular : .semibold).monospacedDigit())
+            Text(value).font(.system(size: Size.trendLabel, weight: c.pct == nil ? .regular : .semibold).monospacedDigit())
                 .foregroundColor(c.pct == nil ? tokens.muted : tokens.text)
-            Text(c.label).font(.system(size: Size.label)).foregroundColor(tokens.muted)
+            Text(c.label).font(.system(size: Size.trendLabel)).foregroundColor(tokens.muted)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)

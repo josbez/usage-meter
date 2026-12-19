@@ -377,11 +377,11 @@ public struct WidgetState: Codable, Equatable {
 let widgetTurnDelay: TimeInterval = 1.2   // a reload takes 0.6-1 s
 public let widgetTurnStep: TimeInterval = 1.0 / 3   // a third of --dur-spin
 
-/// The next source with history after `current` (the large widget's source button); nil with fewer than two.
-public func widgetNextTrendSource(_ views: [WidgetSourceView], after current: String) -> String? {
-    let ids = views.filter(\.hasTrend).map(\.id)
-    guard ids.count > 1, let i = ids.firstIndex(of: current) else { return nil }
-    return ids[(i + 1) % ids.count]
+/// The sources to choose from in the large widget's trend header: exactly two with history
+/// stand next to each other. One leaves nothing to choose, more do not fit; then "Edit Widget" decides.
+public func widgetTrendChoices(_ views: [WidgetSourceView]) -> [WidgetSourceView] {
+    let has = views.filter(\.hasTrend)
+    return has.count == 2 ? has : []
 }
 
 /// Ask the app through the notification, or start it with the link? One source whose

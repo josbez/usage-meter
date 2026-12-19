@@ -89,7 +89,7 @@ struct TrendViewIntent: AppIntent {
     }
 }
 
-/// The source button in the trend header: the next source with history.
+/// A source in the trend header (two sources with history stand next to each other).
 @available(macOS 14.0, *)
 struct TrendSourceIntent: AppIntent {
     static var title: LocalizedStringResource = "widget_param_source"
