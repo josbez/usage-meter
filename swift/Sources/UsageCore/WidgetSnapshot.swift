@@ -249,9 +249,13 @@ extension UsageFormatter {
         return plain
     }
 
-    /// The "Updated …" line for a group of sources: the oldest stale one, or nil when all are fresh.
+    /// The "Updated …" line for a group of sources: the oldest stale one, nil when all are fresh.
+    /// With fresh ones beside it the line names the source: it does not hold for the others.
     public func widgetUpdated(_ views: [WidgetSourceView]) -> String? {
-        views.filter { $0.updated != nil }.min { ($0.fetchedAt ?? .distantPast) < ($1.fetchedAt ?? .distantPast) }?.updated
+        let stale = views.filter { $0.updated != nil }
+        guard let oldest = stale.min(by: { ($0.fetchedAt ?? .distantPast) < ($1.fetchedAt ?? .distantPast) }),
+              let text = oldest.updated else { return nil }
+        return stale.count < views.count ? "\(oldest.name) · \(text)" : text
     }
 }
 

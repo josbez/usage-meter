@@ -158,6 +158,18 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertTrue(widgetTrendChoices(one).isEmpty)
     }
 
+    func testUpdatedLineNamesTheSourceWhenOthersAreFresh() {
+        var s = snapshot()
+        s.sources[0].fetchedAt = now; s.sources[1].fetchedAt = now
+        XCTAssertNil(f().widgetUpdated(f().widgetViews(s)))
+        s.sources[1].fetchedAt = now - 3 * 86400
+        var views = f().widgetViews(s)
+        XCTAssertEqual(f().widgetUpdated(views), views[1].name + " · " + views[1].updated!)
+        for i in s.sources.indices { s.sources[i].fetchedAt = now - 3 * 86400 }
+        views = f().widgetViews(s)
+        XCTAssertEqual(f().widgetUpdated(views), views[0].updated)
+    }
+
     /// One source with an expired sign-in must not turn refresh into "start the app".
     func testOneStaleSourceStillAsksTheApp() {
         var s = snapshot()
