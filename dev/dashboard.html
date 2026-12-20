@@ -1623,6 +1623,7 @@ function onRefresh() {
 }
 
 let _viewAnimating = false;
+let _viewAnims = [];         // the running cross-fade, so it can be cut short
 let _view = 'main';        // 'main' | 'settings' | 'source'
 let _sourceId = null;      // the source on the source screen
 let _from = 'main';        // where the source screen was opened from (back goes there)
@@ -1641,9 +1642,29 @@ function goBack() {
   showView(_view === 'source' ? _from : 'main', undefined, true);
 }
 
+// Cut a running cross-fade short and show only the current view. The popover can
+// close halfway: left alone, the fade would finish after the next opening and
+// bring back the screen it was heading for.
+function settleView() {
+  _viewAnims.forEach(a => { a.onfinish = null; a.cancel(); });
+  _viewAnims = [];
+  _viewAnimating = false;
+  for (const [name, id] of Object.entries(VIEW_IDS)) {
+    const el = document.getElementById(id);
+    el.style.position = el.style.left = el.style.top = el.style.width = '';
+    el.hidden = name !== _view;
+  }
+  const deeper = _view !== 'main';
+  document.getElementById('settingsBtn').hidden = deeper;
+  document.getElementById('backBtn').hidden = !deeper;
+  document.getElementById('headerTitle').textContent = viewTitle();
+  reportHeight(undefined, !deeper);
+}
+
 // Swap between main, settings and a source screen. Outgoing view fades and
 // slides out, incoming slides in (forward from the right, back from the left).
 function showView(name, sourceId, back, instant) {
+  if (instant && _viewAnimating) settleView();
   if (name === _view && (name !== 'source' || sourceId === _sourceId || sourceId === undefined)) return;
   if (_viewAnimating && !instant) return;
   if (name === 'source' && !(_currentData && sourceInfo(_currentData, sourceId))) return;
@@ -1696,24 +1717,26 @@ function showView(name, sourceId, back, instant) {
      { opacity: 0, transform: `translateX(${-8 * dir}px)`, offset: 0.6 },
      { opacity: 0, transform: `translateX(${-8 * dir}px)` }],
     { duration: dur, fill: 'forwards' });
-  to.animate(
+  const into = to.animate(
     [{ opacity: 0, transform: `translateX(${8 * dir}px)` },
      { opacity: 0, transform: `translateX(${8 * dir}px)`, offset: 0.35, easing: ease },
      { opacity: 1, transform: 'translateX(0)' }],
     { duration: dur, fill: 'backwards' });
   // Title and header buttons: out in the first half, swapped, in the second
   const titleOut = title.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur / 2, easing: ease, fill: 'forwards' });
+  _viewAnims = [out, into, titleOut];
   titleOut.onfinish = () => {
     document.getElementById('settingsBtn').hidden = deeper;
     document.getElementById('backBtn').hidden = !deeper;
     title.textContent = viewTitle();
     titleOut.cancel();
-    title.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur / 2, easing: ease });
+    _viewAnims.push(title.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur / 2, easing: ease }));
   };
   out.onfinish = () => {
     to.style.position = to.style.left = to.style.top = to.style.width = '';
     swap();
     out.cancel();
+    _viewAnims = [];
     _viewAnimating = false;
   };
 }
