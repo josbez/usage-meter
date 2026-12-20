@@ -7,6 +7,8 @@ macOS menu bar app: how much of your AI plan is left: Claude, Claude Code, ChatG
 - macOS 11 and later, Apple Silicon or Intel
 - Signed and notarized by Apple; talks only to the services listed under [Privacy](#privacy)
 
+<img src="docs/screenshots/1-overview.png" width="480" alt="Usage Meter open in the menu bar, with a card for Claude, Claude Code, ChatGPT and Cursor">
+
 ## What it shows
 
 - 5-hour and weekly limit, per source, with reset times (Cursor: its monthly plan usage)
@@ -17,6 +19,10 @@ macOS menu bar app: how much of your AI plan is left: Claude, Claude Code, ChatG
 - Widget for the desktop and Notification Center (small, medium, large; macOS 12+, buttons and source choice on 14+)
 - Notifications at 80% / 95% session and 90% weekly
 - Signed self-updates; English and Dutch
+
+| What your week consists of | Your usage over time | Seasonal emoji (optional) |
+|---|---|---|
+| <img src="docs/screenshots/2-week.png" width="260" alt="Week bar opened: share per Claude product"> | <img src="docs/screenshots/3-usage.png" width="260" alt="Claude Code screen with usage per week"> | <img src="docs/screenshots/4-seasonal.png" width="260" alt="Overview with the Christmas emoji"> |
 
 ## Requirements
 
