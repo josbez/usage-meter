@@ -378,25 +378,13 @@ public func widgetAppAnswers(_ snap: WidgetSnapshot, _ views: [WidgetSourceView]
     snap.appRunning && views.contains { $0.updated == nil }
 }
 
-// MARK: - Stress colours (mirror colorForPct / readableStressColor in dev/dashboard.html)
+// MARK: - Stress colours (ramp in StressColor.swift; readableStressColor mirrors dev/dashboard.html)
 
-public typealias RGB = (r: Int, g: Int, b: Int)
-
-/// --stress-low / --stress-mid / --stress-high
-let stressStops: [RGB] = [(47, 168, 74), (255, 149, 0), (255, 59, 48)]
 /// --card-bg, light and dark
 public let widgetCardLight: RGB = (255, 255, 255)
 public let widgetCardDark: RGB = (44, 44, 46)
 /// --stress-tint: the small widget's card is tinted like a source card
 public let stressTint = 0.14
-
-/// Green → orange → red as the session fills up (two-stage lerp), as colorForPct().
-public func stressColor(_ pct: Int) -> RGB {
-    let p = Double(min(max(pct, 0), 100))
-    let (a, b, t) = p <= 50 ? (stressStops[0], stressStops[1], p / 50) : (stressStops[1], stressStops[2], (p - 50) / 50)
-    func lerp(_ x: Int, _ y: Int) -> Int { Int((Double(x) + Double(y - x) * t).rounded()) }
-    return (lerp(a.r, b.r), lerp(a.g, b.g), lerp(a.b, b.b))
-}
 
 /// `p` of `a` over `b`.
 public func mixRGB(_ a: RGB, _ b: RGB, _ p: Double) -> RGB {

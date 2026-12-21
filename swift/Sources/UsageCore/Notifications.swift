@@ -86,14 +86,8 @@ extension UsageFormatter {
     }
 }
 
-/// core.color_for_pct(): green -> orange -> red, like colorForPct() in dashboard.html.
+/// The stress colour as a tuple (notification icon, menu bar ring); see StressColor.swift.
 public func colorForPct(_ pct: Double) -> (Int, Int, Int) {
-    let p = max(0, min(100, pct))
-    let (p0, c0, p1, c1): (Double, [Double], Double, [Double]) = p <= 50
-        ? (0, [47, 168, 74], 50, [255, 149, 0])
-        : (50, [255, 149, 0], 100, [255, 59, 48])
-    let t = (p - p0) / (p1 - p0)
-    // floor(x + 0.5) == JS Math.round
-    let c = zip(c0, c1).map { Int(($0 + ($1 - $0) * t + 0.5).rounded(.down)) }
-    return (c[0], c[1], c[2])
+    let c = stressColor(pct)
+    return (c.r, c.g, c.b)
 }

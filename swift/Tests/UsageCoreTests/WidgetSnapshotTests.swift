@@ -218,7 +218,7 @@ final class WidgetSnapshotTests: XCTestCase {
     // MARK: - Colours (same as the popover)
 
     func testStressColours() {
-        XCTAssertTrue(stressColor(0) == (47, 168, 74))
+        XCTAssertTrue(stressColor(0) == (52, 199, 89))
         XCTAssertTrue(stressColor(50) == (255, 149, 0))
         XCTAssertTrue(stressColor(100) == (255, 59, 48))
         for pct in stride(from: 0, through: 100, by: 5) {

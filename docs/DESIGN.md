@@ -56,13 +56,13 @@ All names below are CSS custom properties in `dev/dashboard.html`.
 | `--status-stale` | `#FF9500` | same | Stale data, update badge |
 | `--status-error` | `#FF3B30` | same | Not logged in, outage (dots and badges only) |
 | `--status-error-text` | `#D70015` (5.39:1) | `#FF6961` (4.95:1) | Update error as text (taak 60) |
-| `--stress-low` | `#2FA84A` | same | Session colour at 0% |
+| `--stress-low` | `#34C759` | same | Session colour at 0% (system green; was `#2FA84A` until taak 87) |
 | `--stress-mid` | `#FF9500` | same | Session colour at 50% |
 | `--stress-high` | `#FF3B30` | same | Session colour at 100% |
 | `--stress-tint` | `14%` | same | Session card = stress colour at this share over `--card-bg` |
 | `--stress-track` | `30%` | same | Donut track = stress colour at this share over `--card-bg` |
 
-**The stress ramp.** `colorForPct()` reads the three `--stress-*` tokens and blends linearly: 0–50% from low to mid, 50–100% from mid to high. The result is set as `--stress-color` on the session card. As text it is never used directly: `readableStressColor()` mixes in black (light) or white (dark) in 5% steps until it reaches 4.6:1 on the tinted card. The menu bar ring (`MenubarIcon.swift`) and notifications use their own copies of these colours in Swift; keep them in step.
+**The stress ramp.** `colorForPct()` reads the three `--stress-*` tokens and blends in HSL (hue the short way round, saturation and lightness linear): 0–50% from low to mid, 50–100% from mid to high. Not in RGB: a straight RGB blend from green to orange goes grey-olive half-way (taak 87). The algorithm lives once in Swift (`StressColor.swift`: widget, notifications, menu bar ring) and once in `dashboard.html` between the `stress-ramp:begin/end` markers; `StressRampParityTests` runs that JS and compares every 0.25%, and checks the Swift stops against the CSS tokens. The result is set as `--stress-color` on the session card. As text it is never used directly: `readableStressColor()` mixes in black (light) or white (dark) in 5% steps until it reaches 4.6:1 on the tinted card. 
 
 ### Type
 
