@@ -61,6 +61,7 @@ macOS menu bar app: how much of your AI plan is left: Claude, Claude Code, ChatG
 
 ## More
 
+- Terminal and scripts: `/Applications/ClaudeUsage.app/Contents/MacOS/ClaudeUsage --status` prints what the popover shows; `--json` for scripts, `--source <id>` for one source; exit code 0 = numbers, 1 = none, 2 = only old ones. It only reads the numbers the app stored: it never goes online
 - Feedback or an idea: Settings → **Feedback** opens a short form (sends app version, macOS, Mac type and language; nothing else)
 - [Development](docs/DEVELOPMENT.md) · [MIT license](LICENSE)
 - Not affiliated with Anthropic or OpenAI
