@@ -160,6 +160,12 @@ final class NotchRootView: NSView {
         web?.frame = NSRect(x: ((bounds.width - webSize.width) / 2).rounded(), y: g.screen.maxY - webSize.height - o.y,
                             width: webSize.width, height: webSize.height)
     }
+    /// The page lies over the strip, also while closed and invisible: a click is for the
+    /// one that is showing.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard bounds.contains(convert(point, from: superview)) else { return nil }
+        return strip.isHidden ? super.hitTest(point) : strip
+    }
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         needsLayout = true
@@ -340,17 +346,18 @@ final class NotchController: NSObject {
 
     /// The first click keeps it open; on the camera itself a second one closes it.
     private func pageClicked(_ event: NSEvent) {
+        guard isOpen else { return }
         let onNotch = geometry.notch.contains(panel.convertPoint(toScreen: event.locationInWindow))
         if stays && onNotch { close() } else { stay() }
     }
 
     func openAndStay() {
         open()
-        if isOpen { stay() }
+        stay()
     }
 
     private func stay() {
-        guard !stays else { return }
+        guard isOpen, !stays else { return }
         stays = true
         hoverTimer?.invalidate()
         panel.makeKey()
