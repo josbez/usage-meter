@@ -3,6 +3,50 @@ import UsageCore
 
 let args = CommandLine.arguments
 
+// The numbers the popover shows, for Terminal and scripts (taak 84). Reads only
+// the stored snapshots: no fetch, no Keychain, no second app instance.
+//   ClaudeUsage --status [--json] [--source <id>]   (default: every visible source)
+// Exit: 0 numbers, 1 no numbers, 2 only old numbers.
+if args.count >= 2, args[1] == "--status" {
+    var json = false, sourceId: String? = nil, i = 2
+    while i < args.count {
+        switch args[i] {
+        case "--json": json = true
+        case "--source" where i + 1 < args.count: sourceId = args[i + 1]; i += 1
+        default:
+            FileHandle.standardError.write(Data("usage: ClaudeUsage --status [--json] [--source <id>]\n".utf8))
+            exit(64)
+        }
+        i += 1
+    }
+    guard let url = Bundle.main.url(forResource: "strings", withExtension: "json"),
+          let strings = try? Strings(contentsOf: url) else {
+        FileHandle.standardError.write(Data("strings.json missing from the bundle\n".utf8))
+        exit(1)
+    }
+    let paths = Paths(isDev: Bundle.main.bundleIdentifier?.hasSuffix(".dev") ?? true)
+    var files: [String: JSONObject] = [:]
+    for file in (try? FileManager.default.contentsOfDirectory(at: paths.sourcesDir, includingPropertiesForKeys: nil)) ?? []
+    where file.pathExtension == "json" {
+        let id = file.deletingPathExtension().lastPathComponent
+        if isValidSourceId(id) { files[id] = loadJSONObject(file) }
+    }
+    let settings = normalizeSettings(loadJSONObject(paths.settings))
+    let now = Date()
+    let found = statusSources(snapshotFiles: files, claudeCodeConfig: loadJSONObject(claudeCodeConfigFile()),
+                              settings: settings, now: now)
+    let sources = sourceId.map { id in found.available.filter { $0.source.id == id } } ?? found.visible
+    let lang = languageFrom(Locale.preferredLanguages, defaultLang: strings.defaultLang)
+    let report = UsageFormatter(strings: strings, now: now).statusReport(sources, settings: settings, lang: lang)
+    if json, let data = try? JSONSerialization.data(withJSONObject: report.json,
+                                                    options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) {
+        print(String(decoding: data, as: UTF8.self))
+    } else {
+        print(report.text)
+    }
+    exit(report.exit.rawValue)
+}
+
 // Test hooks (no UI): render the notification thumbnail to a file.
 //   ClaudeUsage --render-status-image <pct> <out.png>
 if args.count == 4, args[1] == "--render-status-image", let pct = Int(args[2]) {
