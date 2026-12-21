@@ -122,6 +122,39 @@
     --dur-spin: 1s;
     --dur-pulse: 1.5s;
     --dur-shake: 3s;
+
+    /* -- Notch (docs/DESIGN.md "Notch"). Always on black, in both themes. The closed
+       notch is drawn in Swift with the same values (NotchToken in Notch.swift);
+       StressRampParityTests compares them. -- */
+    --notch-bg: #000000;         /* the notch itself: the camera housing disappears in it */
+    --notch-text: #F2F2F2;
+    --notch-muted: #ABABB0;      /* 9:1 on black */
+    --notch-track: #2C2C2E;      /* empty bar on a tinted card */
+    --notch-radius-closed: 12px;
+    --notch-radius-open: 22px;
+    --notch-pad-outer: 11px;     /* closed: screen side of a wing */
+    --notch-pad-inner: 7px;      /* closed: notch side of a wing */
+    --notch-gap: 6px;            /* closed: ring to number */
+    --notch-ring: 16px;
+    --notch-ring-stroke: 2px;
+    --notch-text-closed: 13px;
+    --notch-text-moment: 11px;   /* the line below the notch after a reset */
+    --notch-drop: 24px;          /* height of that line */
+    --notch-width-one: 320px;    /* open, one source */
+    --notch-width-more: 440px;   /* open, a row per source: "session · resets in 3h 02m · week 35%" fits */
+    --notch-pad-open: 18px;
+    --notch-radius-card: 14px;
+    --notch-radius-row: 10px;
+    --notch-ring-open: 52px;     /* stroke 7, r 21 */
+    --notch-text-value: 44px;    /* the one big number */
+    --notch-text-row: 18px;      /* % in a row */
+    --notch-col-name: 104px;
+    --notch-col-pct: 54px;
+    --notch-delay-open: 0.4s;    /* pointer on the notch before it opens */
+    --notch-delay-close: 0.3s;   /* pointer gone before it closes */
+    --notch-dur-open: 0.25s;
+    --notch-dur-moment: 2.5s;
+    --notch-dur-reset: 3s;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -638,6 +671,41 @@
   button.conn-link:hover span.txt { text-decoration: underline; }
   button.conn-link:focus-visible { outline: var(--size-focus-ring) solid var(--accent-text); outline-offset: var(--space-1); border-radius: var(--radius-bar); }
 
+  /* ---- Notch, open (taak 88): this page with #notch, always dark on black ---- */
+  body.notch { width: auto; background: var(--notch-bg); color: var(--notch-text); overflow: hidden; cursor: default; -webkit-user-select: none; user-select: none; }
+  body.notch .container { display: none; }
+  #notchView { display: none; }
+  body.notch #notchView { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-9) var(--notch-pad-open) var(--notch-pad-open); }
+  .n-card, .n-row {
+    --n-color: var(--notch-text);
+    display: grid; width: 100%; border: 0; text-align: left; font: inherit; color: inherit;
+    background: color-mix(in srgb, var(--n-color) var(--stress-tint), var(--notch-bg));
+  }
+  .n-card:focus-visible, .n-row:focus-visible { outline: var(--size-focus-ring) solid var(--accent-text); outline-offset: var(--space-1); }
+  .n-card { gap: var(--space-12); padding: var(--space-14); border-radius: var(--notch-radius-card); }
+  .n-top { display: flex; align-items: center; gap: var(--space-12); }
+  .n-top svg { width: var(--notch-ring-open); height: var(--notch-ring-open); flex: none; }
+  .n-ring-track { stroke: color-mix(in srgb, var(--n-color) var(--stress-track), var(--notch-bg)); }
+  .n-ring-fill { stroke: var(--n-color); }
+  .n-info { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+  .n-name { font-size: var(--text-secondary); font-weight: var(--weight-semibold); }
+  .n-plan { font-weight: var(--weight-regular); color: var(--notch-muted); }
+  .n-value { font-size: var(--notch-text-value); font-weight: var(--weight-bold); line-height: 1; color: var(--n-color); font-variant-numeric: tabular-nums; }
+  .n-sub { font-size: var(--text-secondary); color: var(--notch-muted); font-variant-numeric: tabular-nums; }
+  .n-week { display: grid; gap: var(--space-6); }
+  .n-bar { position: relative; display: block; height: var(--space-5); border-radius: var(--radius-bar); background: var(--notch-track); }
+  .n-card .n-bar { height: var(--size-bar); }
+  .n-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius-bar); background: var(--n-color); }
+  .n-bar b { position: absolute; top: calc(-1 * var(--radius-bar)); bottom: calc(-1 * var(--radius-bar)); width: var(--size-tick); border-radius: var(--space-1); background: var(--notch-muted); }
+  .n-row { grid-template-columns: var(--notch-col-name) var(--notch-col-pct) minmax(0, 1fr); align-items: center; gap: var(--space-10); padding: var(--space-8) var(--space-10); border-radius: var(--notch-radius-row); }
+  .n-row .n-plan { display: block; font-size: var(--text-label); }
+  .n-row .n-value { font-size: var(--notch-text-row); }
+  .n-row .n-sub { display: block; margin-top: var(--space-4); font-size: var(--text-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .n-row.plain { grid-template-columns: var(--notch-col-name) minmax(0, 1fr); }
+  .n-row.plain .n-sub { margin-top: 0; white-space: normal; }
+  .n-extra { display: flex; gap: var(--space-6); font-size: var(--text-caption); color: var(--n-color); }
+  .n-row .n-extra { grid-column: 1 / -1; }
+
   /* Fetching overlay pulse */
   .fetching-pulse {
     animation: pulse var(--dur-pulse) ease-in-out infinite;
@@ -712,6 +780,9 @@
   </div>
 </template>
 
+<!-- Open notch (taak 88), filled by updateNotch(); only visible with #notch -->
+<div id="notchView"></div>
+
 <div class="container">
 
   <!-- Header -->
@@ -762,6 +833,27 @@
     <div class="settings-group">
       <div class="group-label" data-i18n="set_group_display">Menubalk &amp; weergave</div>
       <div class="card settings-card">
+        <!-- Only on a Mac with a notch, macOS 12+ (taak 88) -->
+        <div class="setting-row" id="displayRow" hidden>
+          <div class="setting-text">
+            <div class="setting-title" id="displayTitle" data-i18n="set_display">Toon in</div>
+            <div class="setting-sub wrap" id="displayNote"></div>
+          </div>
+          <div class="segmented" role="radiogroup" id="displayChoice" aria-labelledby="displayTitle">
+            <button role="radio" data-display="menubar" onclick="onNotchSetting('display', 'menubar')" data-i18n="display_menubar">Menubalk</button>
+            <button role="radio" data-display="notch" onclick="onNotchSetting('display', 'notch')" data-i18n="display_notch">Notch</button>
+          </div>
+        </div>
+        <div class="setting-row" id="notchColorRow" hidden>
+          <div class="setting-text">
+            <div class="setting-title" id="notchColorTitle" data-i18n="set_notch_color">Kleur</div>
+            <div class="setting-sub wrap" data-i18n="set_notch_color_sub">Mono: alleen wit</div>
+          </div>
+          <div class="segmented" role="radiogroup" id="notchColor" aria-labelledby="notchColorTitle">
+            <button role="radio" data-color="stress" onclick="onNotchSetting('color', 'stress')" data-i18n="notch_color_stress">Stress</button>
+            <button role="radio" data-color="mono" onclick="onNotchSetting('color', 'mono')" data-i18n="notch_color_mono">Mono</button>
+          </div>
+        </div>
         <div class="setting-row has-preview">
           <div class="setting-main">
             <div class="setting-text">
@@ -945,8 +1037,14 @@ window.updateData = function(data) {
 
 // Called on popover open: paint every card's ring and bar at 0 without a
 // transition, then fill them in, so the open feels alive every time.
-window.openWithAnimation = function(data) {
+// sourceId: a row of the open notch was clicked, open on that source's screen.
+window.openWithAnimation = function(data, sourceId) {
   showView('main', undefined, true, true);  // always open on the main view, no animation
+  if (sourceId) {
+    window.updateData(data);
+    showView('source', sourceId, false, true);
+    return;
+  }
   const cards = document.getElementById('sourceCards');
   cards.classList.add('no-transition');
   render(data, true);
@@ -1091,6 +1189,7 @@ function render(d, zeroGeometry) {
   _menubarRing = d.menubar_icon === 'ring' ? (d.menubar_ring || { fraction: 0 }) : null;
   renderMenubarStyle(d.menubar_style || 'full', d.menubar_previews || {});
   renderAppearance(d.appearance || 'system');
+  renderNotchSettings(d.notch);
   renderRefreshChoice(d.refresh_minutes || 5);
   renderMenubarIcon(d.menubar_icon || 'ring');
   renderSeason(d.season_theme, d.seasonal_faces !== false);
@@ -1865,6 +1964,112 @@ function onAppearance(appearance) {
   }
 }
 
+// ---- Notch (taak 88) ----
+let _notch = null;
+function renderNotchSettings(n) {
+  _notch = n || { available: false };
+  document.getElementById('displayRow').hidden = !_notch.available;
+  document.getElementById('notchColorRow').hidden = !_notch.available || _notch.display !== 'notch';
+  document.getElementById('displayNote').textContent = _notch.note || '';
+  document.querySelectorAll('#displayChoice button').forEach(b =>
+    b.setAttribute('aria-checked', b.dataset.display === _notch.display ? 'true' : 'false'));
+  document.querySelectorAll('#notchColor button').forEach(b =>
+    b.setAttribute('aria-checked', b.dataset.color === _notch.color ? 'true' : 'false'));
+}
+
+function onNotchSetting(key, value) {
+  renderNotchSettings(Object.assign({}, _notch, { [key]: value }));  // optimistic; the app pushes saved state back
+  reportHeight();
+  const name = key === 'display' ? 'setDisplay' : 'setNotchColor';
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers[name]) {
+    window.webkit.messageHandlers[name].postMessage(value);
+  }
+}
+
+function openFromNotch(id) {
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.notchOpen) {
+    window.webkit.messageHandlers.notchOpen.postMessage(id || '');
+  }
+}
+
+// The open notch: one source = one big number with its week, more = a row each,
+// in the popover's order. Numbers and texts are the popover's own (notchData()).
+window.updateNotch = function (d) {
+  I18N = d.i18n || I18N;
+  document.documentElement.lang = d.lang || 'en';
+  const box = document.getElementById('notchView');
+  const css = getComputedStyle(document.documentElement);
+  const list = d.sources || [];
+  const node = (tag, cls, ...kids) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    e.append(...kids.filter(k => k !== null && k !== ''));
+    return e;
+  };
+  // Tone per source from the app; mono leaves only "old" grey
+  const tone = (s, pct) => s.tone === 'muted' || s.tone === 'none' ? css.getPropertyValue('--notch-muted')
+    : d.mono || s.tone === 'neutral' ? css.getPropertyValue('--notch-text')
+    : s.tone === 'extra' ? css.getPropertyValue('--stress-mid') : colorForPct(pct);
+  const bar = (pct, tick) => {
+    const b = node('span', 'n-bar'), fill = node('i');
+    fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    b.append(fill);
+    if (has(tick) && tick > 0 && tick < 100) { const t = node('b'); t.style.left = tick + '%'; b.append(t); }
+    return b;
+  };
+  const extra = s => {
+    const a = s.breakdown && s.breakdown.active;
+    if (!a) return null;
+    const amount = a.kind === 'extra' ? (has(a.cap) ? T('breakdown_amount', { used: a.used, cap: a.cap }) : a.used)
+      : a.unlimited ? T('breakdown_credits_unlimited') : has(a.balance) ? T('breakdown_credits_left', { n: a.balance }) : '';
+    const icon = node('span', '', '💸'); icon.setAttribute('aria-hidden', 'true');
+    return node('span', 'n-extra', icon, node('span', '', T(a.kind === 'extra' ? 'extra_active' : 'credits_active') + (amount ? ' · ' + amount : '')));
+  };
+  box.textContent = '';
+  list.forEach(s => {
+    const pct = has(s.session_pct) ? s.session_pct : 0;
+    const plain = !!s.note;
+    const kind = s.main_kind === 'month' ? 'card_month' : 'card_session';
+    const main = plain ? s.note : has(s.session_reset) ? T(kind, { when: s.session_reset }) : T(kind + '_plain');
+    const value = node('span', 'n-value', has(s.session_pct) ? s.session_pct + '%' : '—');
+    const plan = [s.plan, s.updated].filter(Boolean).join(' · ');
+    const card = node('button', list.length === 1 && !plain ? 'n-card' : 'n-row' + (plain ? ' plain' : ''));
+    card.type = 'button';
+    card.style.setProperty('--n-color', tone(s, pct));
+    if (card.className === 'n-card') {
+      const ring = node('span');
+      const c = 2 * Math.PI * 21, f = Math.max(0, Math.min(1, pct / 100));
+      ring.innerHTML = `<svg viewBox="0 0 52 52" aria-hidden="true"><circle class="n-ring-track" cx="26" cy="26" r="21" fill="none" stroke-width="7"/>`
+        + (f > 0 ? `<circle class="n-ring-fill" cx="26" cy="26" r="21" fill="none" stroke-width="7" stroke-linecap="${f < 1 ? 'round' : 'butt'}"
+             stroke-dasharray="${(f * c).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 26 26)"/>` : '') + '</svg>';
+      card.append(node('span', 'n-top', ring.firstChild,
+        node('span', 'n-info', node('span', 'n-name', s.name, plan ? node('span', 'n-plan', ' · ' + plan) : null), value, node('span', 'n-sub', main))));
+      if (has(s.weekly_pct)) {
+        const b = bar(s.weekly_pct, s.week_elapsed);
+        // The week has its own load: its fill follows the week's %, not the session's
+        if (s.tone === 'stress' && !d.mono) b.style.setProperty('--n-color', colorForPct(s.weekly_pct));
+        card.append(node('span', 'n-week', b, node('span', 'n-sub', has(s.weekly_reset)
+          ? T('notch_week', { pct: s.weekly_pct, when: s.weekly_reset }) : T('notch_week_plain', { pct: s.weekly_pct }))));
+      }
+    } else if (plain) {
+      card.append(node('span', 'n-name', s.name), node('span', 'n-sub', s.note));
+      card.disabled = s.id === 'none';
+    } else {
+      const sub = main + (has(s.weekly_pct) ? ' · ' + T('notch_week_plain', { pct: s.weekly_pct }) : '');
+      const line = node('span', 'n-sub', sub); line.title = sub;
+      card.append(node('span', 'n-name', s.name, node('span', 'n-plan', plan || '\u00a0')), value, node('span', '', bar(pct), line));
+    }
+    const x = extra(s);
+    if (x) card.append(x);
+    // One source: the overview, as a click on the menu bar item; a row: that source
+    card.onclick = () => openFromNotch(list.length === 1 ? '' : s.id);
+    box.append(card);
+  });
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.notchResize) {
+    window.webkit.messageHandlers.notchResize.postMessage(Math.ceil(box.scrollHeight));
+  }
+};
+
 function renderMenubarIcon(icon) {
   document.querySelectorAll('#menubarIcon button').forEach(b =>
     b.setAttribute('aria-checked', b.dataset.icon === icon ? 'true' : 'false'));
@@ -1974,6 +2179,7 @@ document.addEventListener('keydown', e => {
 
 // ---- Init placeholder ----
 (function init() {
+  if (location.hash === '#notch') document.body.classList.add('notch');
   // Placeholder until the app calls updateData
   document.getElementById('lastUpdated').textContent = '…';
 })();

@@ -10,6 +10,10 @@ public struct AppState {
     public var build = ""
     public var update: JSONObject? = nil
     public var service: JSONObject? = nil
+    /// A screen with a notch is connected and open (taak 88).
+    public var hasNotch = false
+    /// Name of another running app that uses the notch.
+    public var otherNotchApp: String? = nil
 
     public init() {}
 }
@@ -135,6 +139,7 @@ extension UsageFormatter {
             "claude_absent": noClaude,
             "menubar_style": settings["menubar_style"] ?? "full",
             "appearance": settings["appearance"] ?? "system",
+            "notch": notchSettings(settings, state: state, lang: lang),
             "refresh_minutes": refreshMinutes(settings),
             "menubar_icon": settings["menubar_icon"] ?? "ring",
             "menubar_ring": ringData,
@@ -151,6 +156,17 @@ extension UsageFormatter {
             // the page offers the show switch only with two or more
             "source_rows": rows,
         ]
+    }
+
+    /// The "Show in" rows (taak 88): only on a Mac with a notch, or while the notch is
+    /// chosen and its screen is away (lid closed), so the choice can always be undone.
+    func notchSettings(_ settings: JSONObject, state: AppState, lang: String) -> JSONObject {
+        let chosen = settings["display"] as? String == "notch"
+        var note = ""
+        if chosen && !state.hasNotch { note = strings.t("display_no_screen", lang) }
+        else if let app = state.otherNotchApp { note = strings.t("display_other_app", lang, ["app": app]) }
+        return ["available": state.hasNotch || chosen, "display": chosen ? "notch" : "menubar",
+                "color": settings["notch_color"] ?? "stress", "note": note]
     }
 
     /// The card when no tool on this Mac has numbers: no name of a tool, no face.

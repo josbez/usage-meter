@@ -117,6 +117,8 @@ final class ParityTests: FixtureCase {
             var got = normalizeSettings(c["stored"])
             got["seasonal_faces"] = nil   // added after the Python app (SeasonalFacesTests)
             got["hidden_sources"] = nil   // added after the Python app (SourceCardsTests)
+            got["display"] = nil          // added after the Python app (NotchTests)
+            got["notch_color"] = nil
             assertSame(got, c["out"], "\(c)")
         }
     }

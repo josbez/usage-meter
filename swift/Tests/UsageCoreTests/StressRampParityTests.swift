@@ -55,4 +55,27 @@ final class StressRampParityTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(hsl.s, rgbToHSL(stressStops[0]).s - 0.01, "pct \(p)")
         }
     }
+
+    /// The closed notch is drawn in Swift, the open one by the page: same tokens (taak 88).
+    func testNotchTokensMatchTheCSS() throws {
+        for (name, c) in [("--notch-bg", NotchToken.bg), ("--notch-text", NotchToken.text), ("--notch-muted", NotchToken.muted)] {
+            XCTAssertTrue(cssToken(name) == c, name)
+        }
+        let numbers: [(String, Double)] = [
+            ("--notch-radius-closed", NotchToken.radiusClosed), ("--notch-radius-open", NotchToken.radiusOpen),
+            ("--notch-pad-outer", NotchToken.padOuter), ("--notch-pad-inner", NotchToken.padInner),
+            ("--notch-gap", NotchToken.gap), ("--notch-ring", NotchToken.ring), ("--notch-ring-stroke", NotchToken.ringStroke),
+            ("--notch-text-closed", NotchToken.textClosed), ("--notch-text-moment", NotchToken.textMoment),
+            ("--notch-drop", NotchToken.drop), ("--notch-width-one", NotchToken.widthOne), ("--notch-width-more", NotchToken.widthMore),
+            ("--notch-delay-open", NotchToken.hoverDelay), ("--notch-delay-close", NotchToken.closeDelay),
+            ("--notch-dur-open", NotchToken.openDuration), ("--notch-dur-moment", NotchToken.momentDuration),
+            ("--notch-dur-reset", NotchToken.resetDuration), ("--stress-track", NotchToken.track * 100),
+        ]
+        for (name, value) in numbers {
+            let re = try NSRegularExpression(pattern: "\\Q\(name)\\E:\\s*([0-9.]+)(px|s|%);")
+            let s = Self.dashboard
+            let m = try XCTUnwrap(re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)), name)
+            XCTAssertEqual(Double(s[Range(m.range(at: 1), in: s)!])!, value, accuracy: 0.0001, name)
+        }
+    }
 }

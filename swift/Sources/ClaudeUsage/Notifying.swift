@@ -49,9 +49,11 @@ extension AppDelegate {
 
     func notifyLimits(_ limits: JSONObject) {
         guard notifyCenter != nil else { return }
+        let quiet = !notificationsEnabled || !isSourceVisible(claudeDesktopSource)
         var (notes, newState) = formatter.dueNotifications(limits, state: loadJSONObject(paths.notifyState),
                                                            lang: lang)
-        if !notificationsEnabled || !isSourceVisible(claudeDesktopSource) {
+        notchMoments(claudeSnapshot(limits: limits, now: Date()), alerts: notes.map { NotchAlert($0) }, quiet: quiet)
+        if quiet {
             // Still record crossed thresholds, so switching back on doesn't
             // replay warnings for this window.
             let why = notificationsEnabled ? "bron verborgen" : "meldingen uit"
@@ -93,6 +95,7 @@ extension AppDelegate {
                                                  now: Date())
         let name = formatter.sourceName(snapshot, lang)
         let quiet = !notificationsEnabled ? "meldingen uit" : (!isSourceVisible(id) ? "bron verborgen" : nil)
+        notchMoments(snapshot, alerts: alerts.map { NotchAlert($0) }, quiet: quiet != nil)
         for a in alerts {
             let text = formatter.alertText(a, sourceName: name, lang: lang)
             if let quiet {

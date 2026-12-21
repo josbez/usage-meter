@@ -56,6 +56,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var cursor = CursorFetchState()
     /// Widget (WidgetSync.swift, taak 83).
     var widget = WidgetSyncState()
+    /// Notch view (NotchController.swift, taak 88); nil while the menu bar shows the numbers.
+    var notch: NotchController?
+    var notchMomentState = NotchMoments()
+    var notchSourceCount = 0
 
     // Notifications (Notifying.swift)
     var notifyCenter: UNUserNotificationCenter?
@@ -107,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         migrateMenubarIcon()
         setupStatusItem()
         setupPopover()
+        setupNotch()
         setupFetchWebView()
         observeWidgetRefresh()
         // Every source at once, then each at the refresh setting
@@ -201,6 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                                        settings: settings, lang: lang)
         menubarPct = t.sessionPct
         setStatusTitle(t.title)
+        notch?.update(notchContentNow())
         syncWidget()
     }
 
@@ -239,6 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         } else {
             showCachedTitle()
         }
+        notch?.updateFullScreen()   // a full-screen change without a space or app change
     }
 
     // MARK: - Popover
@@ -253,7 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let handler = ScriptHandler(owner: self)
         for name in ["refresh", "close", "quit", "uninstall", "setNotifications", "startUpdate",
                      "setMenubarStyle", "setMenubarIcon", "setSeasonalFaces", "setAppearance", "setRefresh", "openStatusPage", "openResetsPage", "openFeedback", "resize",
-                     "setSourceHidden", "setBreakdownOpen", "loadTrends", "setTrendsView"] {
+                     "setDisplay", "setNotchColor", "setSourceHidden", "setBreakdownOpen", "loadTrends", "setTrendsView"] {
             config.userContentController.add(handler, name: name)
         }
         webView = WKWebView(frame: NSRect(x: 0, y: 0, width: Self.popoverWidth,
@@ -272,15 +279,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     @objc func togglePopover(_ sender: Any?) {
         if popover.isShown {
             popover.performClose(sender)
-        } else if let button = statusItem.button {
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        } else {
+            showPopover()
+        }
+    }
+
+    /// Under the menu bar item, or under the notch when that shows the numbers.
+    /// `source`: open on that source's screen (a row of the open notch).
+    func showPopover(source: String? = nil) {
+        if let anchor = notch?.popoverAnchor ?? statusItem.button {
+            notch?.close(animated: false)
+            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
             lang = languageFrom(Locale.preferredLanguages, defaultLang: strings.defaultLang)
             checkAccountSwitch()
             maybeCheckUpdates()
             maybeFetchCodex()
             maybeFetchClaudeCode()
             maybeFetchCursor()
-            pushData(animated: true)
+            state.otherNotchApp = state.hasNotch ? findOtherNotchApp() : nil
+            pushData(animated: true, source: source)
             // Never show stale numbers on open (e.g. right after waking from sleep).
             if !limitsAreFresh(loadJSONObject(paths.limits), now: Date(), maxAgeMinutes: refreshMinutes(settings)) {
                 startFetch()
@@ -295,9 +312,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             applyStatusTitle(title)
             pendingTitle = nil
         }
+        applyDisplay()   // a switch between menu bar and notch made in settings
+        notch?.popoverClosed()
     }
 
-    func pushData(animated: Bool = false) {
+    func pushData(animated: Bool = false, source: String? = nil) {
         let limits = loadJSONObject(paths.limits)
         if let win = weekWindow(limits), win.deviates {
             let key = pyIsoformatUTC(win.end)
@@ -312,7 +331,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let json = try? JSONSerialization.data(withJSONObject: data),
               let text = String(data: json, encoding: .utf8) else { return }
         let fn = animated ? "openWithAnimation" : "updateData"
-        webView.evaluateJavaScript("if(window.\(fn)) window.\(fn)(\(text))")
+        let extra = animated && source.map(isValidSourceId) == true ? ", '\(source!)'" : ""
+        webView.evaluateJavaScript("if(window.\(fn)) window.\(fn)(\(text)\(extra))")
+        notch?.update(notchContentNow())
     }
 
     /// Trends (taak 40) for one source's screen. Claude's history holds every account
@@ -388,6 +409,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             updateSetting("appearance", appearance)
             applyAppearance()
             pushData()
+        case "setDisplay":
+            guard let display = body as? String, displayChoices.contains(display) else { return }
+            updateSetting("display", display)
+            applyDisplay()   // the new place shows at once, the old one goes when the popover closes
+            pushData()
+        case "setNotchColor":
+            guard let color = body as? String, notchColors.contains(color) else { return }
+            updateSetting("notch_color", color)
+            pushData()
+        case "notchOpen":
+            notch?.openPopover(source: body as? String)
+        case "notchResize":
+            if let n = body as? NSNumber { notch?.pageResized(CGFloat(n.doubleValue)) }
         case "setRefresh":
             guard let n = (body as? NSNumber)?.intValue, refreshChoices.contains(n) else { return }
             updateSetting("refresh_minutes", n)
