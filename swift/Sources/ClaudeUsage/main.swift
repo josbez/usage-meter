@@ -91,6 +91,29 @@ if args.count == 5, args[1] == "--render-menubar-ring", let pct = Int(args[2]) {
     exit(0)
 }
 
+// Render the closed notch at 2x, black shape on a grey desktop (taak 88):
+//   ClaudeUsage --render-notch <pct> <week pct> <timer or ""> <stress|mono> <out.png>
+if args.count == 7, args[1] == "--render-notch", let pct = Int(args[2]), let week = Int(args[3]) {
+    let content = NotchContent(sourceId: nil, fraction: Double(pct) / 100, face: nil, main: "\(pct)%", week: " / \(week)%",
+                               timer: args[4], tone: .stress(pct), label: "")
+    let d = NotchDrawing(content: content, mono: args[5] == "mono", devMark: "")
+    let notchWidth: CGFloat = 200, h: CGFloat = 38, w = notchWidth + 2 * max(d.leftWidth, d.rightWidth)
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(w + 80) * 2, pixelsHigh: Int(h + 30) * 2, bitsPerSample: 8,
+                               samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    rep.size = NSSize(width: Int(w + 80), height: Int(h + 30))
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    NSColor(white: 0.45, alpha: 1).setFill()
+    NSRect(x: 0, y: 0, width: w + 80, height: h + 30).fill()
+    let strip = NSRect(x: 40, y: 30, width: w, height: h), r = CGFloat(NotchToken.radiusClosed)
+    NSColor(NotchToken.bg).setFill()
+    NSBezierPath(roundedRect: NSRect(x: strip.minX, y: strip.minY, width: w, height: h + r), xRadius: r, yRadius: r).fill()
+    d.draw(in: strip)
+    NSGraphicsContext.restoreGraphicsState()
+    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[6]))
+    exit(0)
+}
+
 // Check a release file against its .sig with the release key:
 //   ClaudeUsage --verify-release <file> <file.sig>
 if args.count == 4, args[1] == "--verify-release",

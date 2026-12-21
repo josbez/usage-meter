@@ -287,7 +287,9 @@ extension AppDelegate {
     }
 
     func pushStatus(_ status: String) {
-        webView.evaluateJavaScript("if(window.setStatus) window.setStatus('\(status)')")
+        let js = "if(window.setStatus) window.setStatus('\(status)')"
+        webView.evaluateJavaScript(js)
+        notch?.evaluate(js)
     }
 
     // MARK: - Logging what the API tells us (never breaks a fetch)

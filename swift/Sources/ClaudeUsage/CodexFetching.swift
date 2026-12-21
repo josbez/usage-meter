@@ -114,7 +114,7 @@ extension AppDelegate {
         recordSourceHistory(snapshot, lastRecorded: &codex.lastHistory)
         // New numbers: menu bar (held while the popover is open) and popover
         showCachedTitle()
-        if popover.isShown { pushData() }
+        if isShowingPage { pushData() }
         let summary = codexSummary(snapshot) + (origin == "app-server" ? "" : " (session file)")
         if summary != codex.lastSummary {
             codex.lastSummary = summary

@@ -170,6 +170,40 @@ Every size and state is on the canvas, page "Widget · taak 83" (boards W1–W12
 - **Motion** (macOS 14+): only when something changed. New percentage: digits roll; ring, week bar and trend bars change with `--dur-fill`, `--ease-out`. On the desktop macOS fades shapes from old to new instead of moving them (seen 19-12-2026). The refresh icon does turn: it is drawn as a shape (the popover's icon), not a system symbol. Another source or Weekly | Daily: fade. Countdowns change without movement. None with reduced motion. WidgetKit only animates from one timeline entry to the next, 2 s at most: no endless spinner, no pulse, no skull shake.
 - **No menu bar icon** (83b): hiding the icon is only possible while at least one widget is placed (`set_show_menubar_need_widget`); the app checks at every start and fetch, and puts the icon back with a notification when the last widget goes (`notif_menubar_back_*`). Opening the app again shows the popover as a window with "Show again" on top (`menubar_hidden`, `menubar_show_again`).
 
+## Notch (taak 88)
+
+An alternative to the menu bar item on a Mac with a notch (macOS 12 or later): Settings, "Show in", Menu bar or Notch, never both. The menu bar stays the full fallback: without a notch screen (lid closed, external screen only) the item comes back by itself. Default: Menu bar.
+
+**Always black** (`--notch-bg`), in light and dark: the camera housing disappears in it. Text `--notch-text`, secondary `--notch-muted`, empty bars `--notch-track`. Colours come from the stress ramp, never a literal; cards use `--stress-tint` and rings `--stress-track` over black. Every stress colour is at least 4.5:1 on black (`NotchTests`).
+
+The closed notch is drawn in Swift (`NotchToken` in `UsageCore/Notch.swift`), the open one is `dashboard.html#notch`. `StressRampParityTests` compares both sets of tokens.
+
+| Tokens | Values | Use |
+|---|---|---|
+| `--notch-radius-closed` / `-open` | 12 / 22 | Bottom corners only |
+| `--notch-pad-outer` / `-inner`, `--notch-gap` | 11 / 7, 6 | Wing: screen side, notch side, ring to number |
+| `--notch-ring`, `--notch-ring-stroke` | 16, 2 | Closed ring |
+| `--notch-text-closed` / `-moment` | 13 / 11 | Closed text; the line below after a reset |
+| `--notch-drop` | 24 | Height of that line |
+| `--notch-width` | 480 | Open; closed is as narrow as its text |
+| `--notch-surface`, `--notch-segment` | #1C1C1E, #48484A | Settings and detail cards, chosen segment |
+| `--notch-pad-open`, `--notch-radius-card` / `-row` | 18, 14 / 10 | Open panel, card, row |
+| `--notch-ring-open`, `--notch-text-value` / `-row` | 52, 44 / 18 | The big ring and number; % in a row |
+| `--notch-col-name` / `-pct`, `--notch-tr-col` | 132 / 54, 32 | Row columns; a week in the trends |
+| `--notch-delay-open` / `-close` | 0.4s / 0.3s | Pointer on it, pointer gone |
+| `--notch-dur-open` / `-moment` / `-reset` | 0.25s / 2.5s / 3s | Opening; how long a moment stays |
+
+- **Always centred on the camera:** closed, the wider side decides and the other side mirrors it, so it covers as little of the menu bar as it can. Opening grows equally to both sides, a moment only downwards.
+- **Closed:** the source closest to a limit, as in the menu bar. Outer left: ring (or emoji) and "26% / 35%"; outer right: the session timer. The Content setting applies here too: All, Session (no week, no timer), Icon (no numbers). Old numbers are grey without a timer; no numbers is an empty ring and "—".
+- **Colour:** Stress (default) or Mono (white; old numbers stay grey). Orange (`--stress-mid`) while extra usage or credits are being spent, neutral when the monthly cap is reached.
+- **Open:** everything happens in the notch itself, never in a popover: the overview, a source and the settings are one black shape that grows. The menu bar high strip is the header: gear (or back and the title) left of the camera, refresh right of it.
+- **Overview:** one source is one big number and its week (the week bar has the week's own stress colour); more is a row each, in the popover's order. A click opens the source: its numbers, what they are made of, trends, connection. The header names it, so the card doesn't.
+- **Staying open:** pointer on it for 0.4 s opens it, 0.3 s gone closes it. After a click it stays, until a click elsewhere, on the camera, Esc (first back, then closed) or another app. It always opens on the overview.
+- **Settings:** the popover's own, without Theme (the notch is always black).
+- **Moments:** only when a number really changed, together with the notification, never repeated and never at start: thresholds, 100%, extra usage starting or used up, a reset (several sources share one). Always one line below the notch. None when notifications are off, in full screen or while open.
+- **Reduced motion:** no sliding, only the change.
+- **Full screen:** hidden. **Screen capture:** excluded with `sharingType = .none`; not every capturing app has to respect that, so don't promise it.
+
 ## Verifying
 
 Open `dev/dashboard.html` in a browser, call `updateData({...})` with fake data (see `render()` for the fields), and look at 360 px wide in light and dark. For a refactor, snapshot the computed style and bounding box of every element in the main and settings views before and after (dark: copy the rules of the dark media query into the sheet), and compare. Then check the real popover after `./scripts/deploy.sh`.

@@ -61,7 +61,7 @@ extension AppDelegate {
         if claudeCode.api != beforeAPI {
             log(claudeCode.api ? "claude-code: API key, no plan limits" : "claude-code: no API key anymore")
             showCachedTitle()
-            if popover.isShown { pushData() }
+            if isShowingPage { pushData() }
         }
         if claudeCode.account != before {
             // Another login can mean another token: read it again. Its organization
@@ -76,7 +76,7 @@ extension AppDelegate {
         let desktop = loadJSONObject(paths.limits)
         guard verify || claudeCodeIsSource(desktopLimits: desktop) else {
             claudeCodeSameAccount(desktopLimits: desktop)
-            if before != claudeCode.account { showCachedTitle(); if popover.isShown { pushData() } }
+            if before != claudeCode.account { showCachedTitle(); if isShowingPage { pushData() } }
             return
         }
         if !verify { claudeCode.loggedSame = false }
@@ -133,7 +133,7 @@ extension AppDelegate {
         claudeCode.token = token
         claudeCode.tokenOrg = claudeCodeRememberOrg(claudeCode.tokenOrg, token: token, profileOrg: profileOrg)
         let isSource = claudeCodeIsSource(desktopLimits: desktop)
-        if isSource != wasSource { showCachedTitle(); if popover.isShown { pushData() } }
+        if isSource != wasSource { showCachedTitle(); if isShowingPage { pushData() } }
         guard isSource, !isSourceOff(claudeCodeSource) else {
             claudeCode.checking = false
             if !isSource { claudeCodeSameAccount(desktopLimits: desktop) }
@@ -205,7 +205,7 @@ extension AppDelegate {
             notifySource(snapshot)
             recordSourceHistory(snapshot, lastRecorded: &claudeCode.lastHistory)
             showCachedTitle()
-            if popover.isShown { pushData() }
+            if isShowingPage { pushData() }
             let summary = snapshot.windows.filter { $0.kind != .other }
                 .map { "\($0.kind.rawValue) \(Int($0.utilization))%" }.joined(separator: " · ")
             if summary != claudeCode.lastSummary {

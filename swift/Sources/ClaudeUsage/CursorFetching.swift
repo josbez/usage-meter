@@ -81,7 +81,7 @@ extension AppDelegate {
             if cursor.lastProblem != nil { log("cursor: reachable again") }
             cursor.lastProblem = nil
             showCachedTitle()
-            if popover.isShown { pushData() }
+            if isShowingPage { pushData() }
             let summary = snapshot.windows.map { "\($0.kind.rawValue) \(Int($0.utilization))%" }.joined(separator: " · ")
             if summary != cursor.lastSummary {
                 cursor.lastSummary = summary

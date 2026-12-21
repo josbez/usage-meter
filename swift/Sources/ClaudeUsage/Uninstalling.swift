@@ -6,6 +6,7 @@ import UsageCore
 extension AppDelegate {
     func confirmUninstall() {
         popover.performClose(nil)
+        notch?.close(animated: false)
         NSApp.activate(ignoringOtherApps: true)
 
         let alert = NSAlert()
