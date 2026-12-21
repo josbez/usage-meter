@@ -38,10 +38,13 @@ final class NotchTests: FixtureCase {
     func testGeometry() {
         XCTAssertEqual(geo.notch, CGRect(x: 918, y: 1291, width: 220, height: 38))
         XCTAssertNil(NotchGeometry(screen: screen, left: nil, right: nil, safeTop: 0))
-        // The notch stays put whatever the wings do
-        XCTAssertEqual(geo.closed(left: 90, right: 60), CGRect(x: 828, y: 1291, width: 370, height: 38))
-        XCTAssertEqual(geo.closed(left: 90, right: 60, drop: 24), CGRect(x: 828, y: 1267, width: 370, height: 62))
-        XCTAssertEqual(geo.open(width: 320, closedWidth: 370, height: 200), CGRect(x: 843, y: 1091, width: 370, height: 238))
+        // One width, centred on the camera: opening and moments only grow downwards
+        XCTAssertEqual(geo.width(left: 90, right: 60), 480)
+        XCTAssertEqual(geo.width(left: 30, right: 0), 480)
+        XCTAssertEqual(geo.width(left: 150, right: 60), 520)   // a wing that needs more: both grow
+        XCTAssertEqual(geo.frame(width: 480), CGRect(x: 788, y: 1291, width: 480, height: 38))
+        XCTAssertEqual(geo.frame(width: 480, below: 24), CGRect(x: 788, y: 1267, width: 480, height: 62))
+        XCTAssertEqual(geo.frame(width: 480, below: 200), CGRect(x: 788, y: 1091, width: 480, height: 238))
         // A second screen to the left of the notch screen
         let moved = NotchGeometry(screen: screen.offsetBy(dx: -2056, dy: 100), left: CGRect(x: -2056, y: 0, width: 918, height: 38),
                                   right: CGRect(x: -918, y: 0, width: 918, height: 38), safeTop: 38)!
@@ -172,7 +175,7 @@ final class NotchTests: FixtureCase {
         let a = m.after(snap(claude(0)), alerts: [reset], shownId: nil, formatter: f, lang: "en")
         let b = m.after(codex(0), alerts: [reset], shownId: nil, formatter: f, lang: "en")
         XCTAssertEqual(a.map(\.text), ["Claude: you can carry on"])
-        XCTAssertTrue(a[0].isDrop)
+        XCTAssertEqual(a[0].duration, NotchToken.resetDuration)
         let q = queueMoment(b[0], in: queueMoment(a[0], in: [], formatter: f, lang: "en"), formatter: f, lang: "en")
         XCTAssertEqual(q.map(\.text), ["Claude, ChatGPT: you can carry on"])
     }

@@ -108,7 +108,8 @@ extension AppDelegate {
             case "refresh":
                 widgetRefresh(origin: "link")
             case "open":
-                if popover?.isShown != true { togglePopover(nil) }
+                if isShowingPage { break }
+                if let notch, statusItem.isVisible == false { notch.openAndStay() } else { togglePopover(nil) }
             default:
                 log("widget: unknown url \(url.host ?? "")")
             }

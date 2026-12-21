@@ -66,7 +66,7 @@ final class StressRampParityTests: XCTestCase {
             ("--notch-pad-outer", NotchToken.padOuter), ("--notch-pad-inner", NotchToken.padInner),
             ("--notch-gap", NotchToken.gap), ("--notch-ring", NotchToken.ring), ("--notch-ring-stroke", NotchToken.ringStroke),
             ("--notch-text-closed", NotchToken.textClosed), ("--notch-text-moment", NotchToken.textMoment),
-            ("--notch-drop", NotchToken.drop), ("--notch-width-one", NotchToken.widthOne), ("--notch-width-more", NotchToken.widthMore),
+            ("--notch-drop", NotchToken.drop), ("--notch-width", NotchToken.width),
             ("--notch-delay-open", NotchToken.hoverDelay), ("--notch-delay-close", NotchToken.closeDelay),
             ("--notch-dur-open", NotchToken.openDuration), ("--notch-dur-moment", NotchToken.momentDuration),
             ("--notch-dur-reset", NotchToken.resetDuration), ("--stress-track", NotchToken.track * 100),

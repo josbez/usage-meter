@@ -185,17 +185,22 @@ The closed notch is drawn in Swift (`NotchToken` in `UsageCore/Notch.swift`), th
 | `--notch-ring`, `--notch-ring-stroke` | 16, 2 | Closed ring |
 | `--notch-text-closed` / `-moment` | 13 / 11 | Closed text; the line below after a reset |
 | `--notch-drop` | 24 | Height of that line |
-| `--notch-width-one` / `-more` | 320 / 440 | Open: one source, a row per source; never narrower than the closed notch |
+| `--notch-width` | 480 | Every state, closed and open, centred on the camera |
+| `--notch-surface`, `--notch-segment` | #1C1C1E, #48484A | Settings and detail cards, chosen segment |
 | `--notch-pad-open`, `--notch-radius-card` / `-row` | 18, 14 / 10 | Open panel, card, row |
 | `--notch-ring-open`, `--notch-text-value` / `-row` | 52, 44 / 18 | The big ring and number; % in a row |
-| `--notch-col-name` / `-pct` | 104 / 54 | Row columns |
+| `--notch-col-name` / `-pct`, `--notch-tr-col` | 132 / 54, 32 | Row columns; a week in the trends |
 | `--notch-delay-open` / `-close` | 0.4s / 0.3s | Pointer on it, pointer gone |
 | `--notch-dur-open` / `-moment` / `-reset` | 0.25s / 2.5s / 3s | Opening; how long a moment stays |
 
-- **Closed:** the source closest to a limit, as in the menu bar. Left: ring (or emoji) and "26% / 35%"; right: the session timer. Wings are as narrow as their text, because they cover the menu bar. The Menu bar style applies here too: All, Session (no week, no timer), Icon (no numbers). Old numbers are grey without a timer; no numbers is an empty ring and "—".
+- **One width:** nothing ever moves sideways. Opening, another screen and a moment only change the height. Only a wing whose text doesn't fit makes the whole shape wider, on both sides.
+- **Closed:** the source closest to a limit, as in the menu bar. Outer left: ring (or emoji) and "26% / 35%"; outer right: the session timer. The Content setting applies here too: All, Session (no week, no timer), Icon (no numbers). Old numbers are grey without a timer; no numbers is an empty ring and "—".
 - **Colour:** Stress (default) or Mono (white; old numbers stay grey). Orange (`--stress-mid`) while extra usage or credits are being spent, neutral when the monthly cap is reached.
-- **Open:** pointer on it for 0.4 s, or a click. One source: one big number and its week (the week bar has the week's own stress colour). More: a row each, in the popover's order; a click opens the popover on that source. A click on the top strip opens the overview. Closes 0.3 s after the pointer leaves; Esc works after a click.
-- **Moments:** only when a number really changed, together with the notification, never repeated and never at start: thresholds, 100%, extra usage starting or used up (right wing slides out), a reset (one line below, several sources share it). None when notifications are off, in full screen or while open.
+- **Open:** everything happens in the notch itself, never in a popover: the overview, a source and the settings are one black shape that grows. The menu bar high strip is the header: gear (or back and the title) left of the camera, refresh right of it.
+- **Overview:** one source is one big number and its week (the week bar has the week's own stress colour); more is a row each, in the popover's order. A click opens the source: its numbers, what they are made of, trends, connection. The header names it, so the card doesn't.
+- **Staying open:** pointer on it for 0.4 s opens it, 0.3 s gone closes it. After a click it stays, until a click elsewhere, on the camera, Esc (first back, then closed) or another app. It always opens on the overview.
+- **Settings:** the popover's own, without Theme (the notch is always black).
+- **Moments:** only when a number really changed, together with the notification, never repeated and never at start: thresholds, 100%, extra usage starting or used up, a reset (several sources share one). Always one line below the notch. None when notifications are off, in full screen or while open.
 - **Reduced motion:** no sliding, only the change.
 - **Full screen:** hidden. **Screen capture:** excluded with `sharingType = .none`; not every capturing app has to respect that, so don't promise it.
 

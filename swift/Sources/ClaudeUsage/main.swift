@@ -97,7 +97,7 @@ if args.count == 7, args[1] == "--render-notch", let pct = Int(args[2]), let wee
     let content = NotchContent(sourceId: nil, fraction: Double(pct) / 100, face: nil, main: "\(pct)%", week: " / \(week)%",
                                timer: args[4], tone: .stress(pct), label: "")
     let d = NotchDrawing(content: content, mono: args[5] == "mono", devMark: "")
-    let notchWidth: CGFloat = 200, h: CGFloat = 38, w = d.leftWidth + notchWidth + d.rightWidth
+    let notchWidth: CGFloat = 200, h: CGFloat = 38, w = max(CGFloat(NotchToken.width), notchWidth + 2 * max(d.leftWidth, d.rightWidth))
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(w + 80) * 2, pixelsHigh: Int(h + 30) * 2, bitsPerSample: 8,
                                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     rep.size = NSSize(width: Int(w + 80), height: Int(h + 30))
@@ -108,7 +108,7 @@ if args.count == 7, args[1] == "--render-notch", let pct = Int(args[2]), let wee
     let strip = NSRect(x: 40, y: 30, width: w, height: h), r = CGFloat(NotchToken.radiusClosed)
     NSColor(NotchToken.bg).setFill()
     NSBezierPath(roundedRect: NSRect(x: strip.minX, y: strip.minY, width: w, height: h + r), xRadius: r, yRadius: r).fill()
-    d.draw(in: strip, notchWidth: notchWidth)
+    d.draw(in: strip)
     NSGraphicsContext.restoreGraphicsState()
     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[6]))
     exit(0)

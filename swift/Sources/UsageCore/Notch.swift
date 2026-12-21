@@ -23,8 +23,7 @@ public enum NotchToken {
     public static let textClosed = 13.0
     public static let textMoment = 11.0
     public static let drop = 24.0
-    public static let widthOne = 320.0
-    public static let widthMore = 440.0
+    public static let width = 480.0          // closed and open: opening only grows downwards
     public static let hoverDelay = 0.4
     public static let closeDelay = 0.3
     public static let openDuration = 0.25
@@ -72,18 +71,16 @@ public struct NotchGeometry: Equatable {
         guard notch.width > 0 else { return nil }
     }
 
-    /// Closed: a wing on each side of the notch, `drop` lower for a line below it.
-    public func closed(left: CGFloat, right: CGFloat, drop: CGFloat = 0) -> CGRect {
-        let l = min(left, notch.minX - screen.minX), r = min(right, screen.maxX - notch.maxX)
-        return CGRect(x: notch.minX - l, y: notch.minY - drop, width: l + notch.width + r, height: notch.height + drop)
+    /// One width for every state, equal wings either side of the camera, so nothing moves
+    /// sideways. Wider than the token only when a wing's text needs it.
+    public func width(left: CGFloat, right: CGFloat) -> CGFloat {
+        min(max(CGFloat(NotchToken.width), notch.width + 2 * max(left, right)), screen.width)
     }
 
-    /// Open: centred under the notch, never narrower than `closedWidth`.
-    public func open(width: CGFloat, closedWidth: CGFloat, height: CGFloat) -> CGRect {
-        let w = min(max(width, closedWidth), screen.width)
-        let x = min(max(notch.midX - w / 2, screen.minX), screen.maxX - w)
-        let h = min(height, screen.height - notch.height)
-        return CGRect(x: x, y: notch.minY - h, width: w, height: notch.height + h)
+    /// `below`: what hangs under the menu bar (nothing, a moment's line, the open page).
+    public func frame(width: CGFloat, below: CGFloat = 0) -> CGRect {
+        let h = min(below, screen.height - notch.height)
+        return CGRect(x: notch.midX - width / 2, y: notch.minY - h, width: width, height: notch.height + h)
     }
 }
 
@@ -250,9 +247,7 @@ public struct NotchMoment: Equatable {
     public init(kind: Kind, names: [String], text: String, tone: NotchTone) {
         self.kind = kind; self.names = names; self.text = text; self.tone = tone
     }
-    /// A reset says its line below the notch; the rest slides out to the right.
-    public var isDrop: Bool { kind == .reset }
-    public var duration: TimeInterval { isDrop ? NotchToken.resetDuration : NotchToken.momentDuration }
+    public var duration: TimeInterval { kind == .reset ? NotchToken.resetDuration : NotchToken.momentDuration }
 }
 
 /// A notification of this fetch, whichever path it came from.

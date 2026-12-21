@@ -3,8 +3,9 @@ import UsageCore
 import WebKit
 
 /// The notch view (taak 88): a borderless panel over the menu bar, black on the black
-/// notch. Closed it is drawn here; open it shows dashboard.html (#notch), so the design
-/// system keeps one source. What it shows, where it goes and when it moves is decided in
+/// notch. Closed it is drawn here; open it shows dashboard.html (#notch): the overview, a
+/// source and the settings all in the notch itself, no popover. So the design system
+/// keeps one source. What it shows, where it goes and when it moves is decided in
 /// UsageCore/Notch.swift. Runs in the app's own process, on the snapshots the menu bar uses.
 extension NSColor {
     convenience init(_ c: RGB, alpha: CGFloat = 1) {
@@ -12,14 +13,14 @@ extension NSColor {
     }
 }
 
-/// The closed notch: ring (or face) and numbers left, the session's timer right.
+/// The closed notch: ring (or face) and numbers left, the session's timer right, both at
+/// the outer edge. A moment is a line below.
 struct NotchDrawing {
     let content: NotchContent
     let mono: Bool
     let devMark: String
     var moment: NotchMoment?
 
-    private var color: NSColor { NSColor((moment?.tone ?? content.tone).rgb(mono: mono)) }
     private func text(_ s: String, _ weight: NSFont.Weight, _ color: NSColor, size: Double = NotchToken.textClosed) -> NSAttributedString {
         NSAttributedString(string: s, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: CGFloat(size), weight: weight),
                                                    .foregroundColor: color])
@@ -31,12 +32,9 @@ struct NotchDrawing {
         s.append(text(content.week, .regular, NSColor(NotchToken.muted)))
         return s
     }
-    private var right: NSAttributedString {
-        if let m = moment, !m.isDrop { return text(m.text, .semibold, color) }
-        return text(content.timer, .regular, NSColor(NotchToken.muted))
-    }
+    private var right: NSAttributedString { text(content.timer, .regular, NSColor(NotchToken.muted)) }
     private var line: NSAttributedString? {
-        moment.flatMap { $0.isDrop ? text($0.text, .semibold, NSColor(NotchToken.text), size: NotchToken.textMoment) : nil }
+        moment.map { text($0.text, .semibold, $0.kind == .reset ? NSColor(NotchToken.text) : NSColor($0.tone.rgb(mono: mono)), size: NotchToken.textMoment) }
     }
     private var face: NSAttributedString? { content.face.map { text($0, .regular, .white) } }
 
@@ -45,14 +43,11 @@ struct NotchDrawing {
         let icon = max(CGFloat(NotchToken.ring), face?.size().width.rounded(.up) ?? 0)
         return Self.pads + icon + (left.length > 0 ? CGFloat(NotchToken.gap) + left.size().width.rounded(.up) : 0)
     }
-    /// Nothing to say on the right: no wing there, only the rounded corner's worth.
-    var rightWidth: CGFloat {
-        right.length > 0 ? Self.pads + right.size().width.rounded(.up) : CGFloat(NotchToken.radiusClosed)
-    }
+    var rightWidth: CGFloat { right.length > 0 ? Self.pads + right.size().width.rounded(.up) : 0 }
     var drop: CGFloat { line == nil ? 0 : CGFloat(NotchToken.drop) }
 
-    /// `strip`: the menu bar high row; `notchWidth`: the gap between the wings.
-    func draw(in strip: NSRect, notchWidth: CGFloat) {
+    /// `strip`: the menu bar high row, with the camera in its middle.
+    func draw(in strip: NSRect) {
         func put(_ s: NSAttributedString, x: CGFloat, midY: CGFloat) {
             let size = s.size()
             s.draw(at: NSPoint(x: x, y: (midY - size.height / 2).rounded()))
@@ -66,9 +61,9 @@ struct NotchDrawing {
             x += CGFloat(NotchToken.ring)
         }
         put(left, x: x + CGFloat(NotchToken.gap), midY: strip.midY)
-        put(right, x: strip.minX + leftWidth + notchWidth + CGFloat(NotchToken.padInner), midY: strip.midY)
+        put(right, x: strip.maxX - CGFloat(NotchToken.padOuter) - right.size().width, midY: strip.midY)
         if let line {
-            put(line, x: strip.minX + leftWidth + (notchWidth - line.size().width) / 2, midY: strip.minY - drop / 2 + 2)
+            put(line, x: strip.midX - line.size().width / 2, midY: strip.minY - drop / 2 + 2)
         }
     }
 
@@ -98,7 +93,7 @@ final class NotchStripView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let d = drawing, let g = geometry else { return }
-        d.draw(in: NSRect(x: 0, y: bounds.maxY - g.notch.height, width: bounds.width, height: g.notch.height), notchWidth: g.notch.width)
+        d.draw(in: NSRect(x: 0, y: bounds.maxY - g.notch.height, width: bounds.width, height: g.notch.height))
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { onClick?() }
@@ -110,18 +105,37 @@ final class NotchStripView: NSView {
 
 /// A click in the open notch counts at once, also while another app is active.
 final class NotchWebView: WKWebView {
+    var onMouseDown: ((NSEvent) -> Void)?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        onMouseDown?(event)
+        super.mouseDown(with: event)
+    }
+}
+
+/// The page's messages: its size and closing are the notch's, the rest is the app's.
+final class NotchScriptHandler: NSObject, WKScriptMessageHandler {
+    weak var notch: NotchController?
+    weak var app: AppDelegate?
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        switch message.name {
+        case "resize":
+            guard let msg = message.body as? [String: Any], let h = msg["height"] as? NSNumber else { return }
+            notch?.pageResized(CGFloat(h.doubleValue))
+        case "close": notch?.close()
+        default: app?.handle(message.name, message.body)
+        }
+    }
 }
 
 final class NotchPanel: NSPanel {
-    override var canBecomeKey: Bool { true }    // after a click: Esc closes it
+    override var canBecomeKey: Bool { true }    // after a click: Esc, Tab and the arrows work
 }
 
 /// Black, only its bottom corners round. Lays the strip and the page out from the notch's
 /// fixed place on the screen, so nothing shifts while the panel grows.
 final class NotchRootView: NSView {
     let strip = NotchStripView()
-    let anchor = NSView()
     var web: NSView?
     var geometry: NotchGeometry?
     var stripFrame = NSRect.zero    // on the screen
@@ -134,7 +148,6 @@ final class NotchRootView: NSView {
         layer?.backgroundColor = NSColor(NotchToken.bg).cgColor
         layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         layer?.masksToBounds = true
-        addSubview(anchor)
         addSubview(strip)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -144,8 +157,7 @@ final class NotchRootView: NSView {
         guard let window, let g = geometry else { return }
         let o = window.frame.origin
         strip.frame = stripFrame.offsetBy(dx: -o.x, dy: -o.y)
-        anchor.frame = g.notch.offsetBy(dx: -o.x, dy: -o.y)
-        web?.frame = NSRect(x: ((bounds.width - webSize.width) / 2).rounded(), y: g.notch.minY - webSize.height - o.y,
+        web?.frame = NSRect(x: ((bounds.width - webSize.width) / 2).rounded(), y: g.screen.maxY - webSize.height - o.y,
                             width: webSize.width, height: webSize.height)
     }
     override func setFrameSize(_ newSize: NSSize) {
@@ -168,15 +180,14 @@ final class NotchController: NSObject {
     private let web: NotchWebView
     private var geometry: NotchGeometry
     private var drawing: NotchDrawing
-    private var isOpen = false
-    private var pageHeight: CGFloat = 200
+    private(set) var isOpen = false
+    /// Opened or used with a click: stays until a click elsewhere, Esc or another app.
+    private var stays = false
+    private var pageHeight: CGFloat = 200   // including the menu bar high header
     private var hoverTimer: Timer?, momentTimer: Timer?
     private var queue: [NotchMoment] = []
-    private var keyMonitor: Any?
+    private var clickMonitor: Any?
     private var hiddenForFullScreen = false
-
-    /// The popover hangs off the notch itself, which never moves or changes width.
-    var popoverAnchor: NSView { root.anchor }
 
     init(app: AppDelegate, geometry: NotchGeometry, content: NotchContent) {
         self.app = app
@@ -184,10 +195,12 @@ final class NotchController: NSObject {
         drawing = NotchDrawing(content: content, mono: app.notchMono, devMark: app.devMark)
         panel = NotchPanel(contentRect: geometry.notch, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         let config = WKWebViewConfiguration()
-        let handler = ScriptHandler(owner: app)
-        for name in ["notchOpen", "notchResize"] { config.userContentController.add(handler, name: name) }
-        web = NotchWebView(frame: NSRect(x: 0, y: 0, width: NotchToken.widthOne, height: 200), configuration: config)
+        let handler = NotchScriptHandler()
+        for name in AppDelegate.pageMessages { config.userContentController.add(handler, name: name) }
+        web = NotchWebView(frame: NSRect(x: 0, y: 0, width: NotchToken.width, height: 200), configuration: config)
         super.init()
+        handler.app = app
+        handler.notch = self
 
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
@@ -206,6 +219,7 @@ final class NotchController: NSObject {
         web.appearance = NSAppearance(named: .darkAqua)
         web.navigationDelegate = self
         web.alphaValue = 0
+        web.onMouseDown = { [weak self] in self?.pageClicked($0) }
         root.web = web
         root.addSubview(web)
         root.geometry = geometry
@@ -217,11 +231,10 @@ final class NotchController: NSObject {
            let url = URL(string: html.absoluteString + "#notch") {
             web.loadFileURL(url, allowingReadAccessTo: html.deletingLastPathComponent())
         }
-        // Esc, once a click made the panel key. (Seeing keys without that needs a permission.)
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, e.keyCode == 53, self.panel.isKeyWindow, self.isOpen else { return e }
+        // A click in any other app. (Mouse clicks, unlike keys, need no permission to see.)
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self, !self.panel.frame.contains(NSEvent.mouseLocation) else { return }
             self.close()
-            return nil
         }
         apply(animated: false)
         updateFullScreen()
@@ -229,16 +242,14 @@ final class NotchController: NSObject {
 
     func remove() {
         [hoverTimer, momentTimer].forEach { $0?.invalidate() }
-        if let k = keyMonitor { NSEvent.removeMonitor(k) }
-        for name in ["notchOpen", "notchResize"] { web.configuration.userContentController.removeScriptMessageHandler(forName: name) }
+        if let m = clickMonitor { NSEvent.removeMonitor(m) }
+        for name in AppDelegate.pageMessages { web.configuration.userContentController.removeScriptMessageHandler(forName: name) }
         panel.orderOut(nil)
         panel.contentView = nil
     }
 
     // MARK: Content
 
-    /// Also under an open popover: that hangs from the notch itself, which stays put
-    /// whatever the wings do, so a choice in settings shows at once.
     func update(_ content: NotchContent) {
         if content != drawing.content || app.notchMono != drawing.mono {
             drawing = NotchDrawing(content: content, mono: app.notchMono, devMark: app.devMark, moment: drawing.moment)
@@ -247,53 +258,52 @@ final class NotchController: NSObject {
         pushPage()
     }
 
-    func popoverClosed() {
-        DispatchQueue.main.async { [weak self] in self?.yieldKeyboard() }
-    }
-
     func move(to g: NotchGeometry) {
         guard g != geometry else { return }
         geometry = g
         root.geometry = g
         root.strip.geometry = g
         isOpen = false
+        stays = false
         apply(animated: false)
+        pushPage()
     }
 
+    func evaluate(_ js: String) { web.evaluateJavaScript(js) }
+
     private func pushPage() {
-        guard let json = try? JSONSerialization.data(withJSONObject: app.notchPageData()),
+        var notchData = app.notchPageData()
+        // The page puts its header left and right of the camera
+        notchData["geometry"] = ["notch": geometry.notch.width, "strip": geometry.notch.height, "width": width(drawing)]
+        guard let json = try? JSONSerialization.data(withJSONObject: ["notch": notchData, "data": app.pageData()]),
               let text = String(data: json, encoding: .utf8) else { return }
-        let width = CGFloat(app.notchSourceCount > 1 ? NotchToken.widthMore : NotchToken.widthOne)
-        root.webSize.width = max(width, closedFrame(drawing).width)
-        root.needsLayout = true
-        web.evaluateJavaScript("if(window.updateNotch) window.updateNotch(\(text))")
+        evaluate("if(window.updateNotch) window.updateNotch(\(text))")
     }
 
     func pageResized(_ height: CGFloat) {
-        let h = min(max(height, 40), 700)
-        guard h != pageHeight || root.webSize.height != h else { return }
+        // Never off the screen: a longer page scrolls below its header
+        let h = min(max(height, geometry.notch.height + 40), geometry.screen.height * 0.85)
+        guard h != pageHeight else { return }
         pageHeight = h
-        root.webSize.height = h
-        root.needsLayout = true
-        if isOpen { apply(animated: true) }
+        apply(animated: isOpen)
     }
 
     // MARK: Shape
 
-    private func closedFrame(_ d: NotchDrawing) -> NSRect {
-        geometry.closed(left: d.leftWidth, right: d.rightWidth, drop: d.drop)
-    }
+    private func width(_ d: NotchDrawing) -> CGFloat { geometry.width(left: d.leftWidth, right: d.rightWidth) }
 
     private var instant: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     private func apply(animated: Bool) {
-        let closed = closedFrame(drawing)
+        let w = width(drawing), closed = geometry.frame(width: w, below: drawing.drop)
+        root.webSize = NSSize(width: w, height: pageHeight)
         root.stripFrame = closed
         root.strip.drawing = drawing
         root.needsLayout = true
-        let target = isOpen ? geometry.open(width: root.webSize.width, closedWidth: closed.width, height: pageHeight) : closed
+        let target = isOpen ? geometry.frame(width: w, below: pageHeight - geometry.notch.height) : closed
         let radius = CGFloat(isOpen ? NotchToken.radiusOpen : NotchToken.radiusClosed)
-        root.strip.alphaValue = isOpen ? 0 : 1
+        root.strip.isHidden = isOpen          // the page's header takes its place
+        web.setAccessibilityHidden(!isOpen)
         guard animated && !instant && panel.isVisible else {
             panel.setFrame(target, display: true)
             root.layer?.cornerRadius = radius
@@ -314,25 +324,44 @@ final class NotchController: NSObject {
 
     private func hover(_ inside: Bool) {
         hoverTimer?.invalidate()
-        guard inside != isOpen, !app.popover.isShown else { return }
+        guard inside != isOpen, !stays, !app.popover.isShown else { return }
         hoverTimer = Timer.scheduledTimer(withTimeInterval: inside ? NotchToken.hoverDelay : NotchToken.closeDelay, repeats: false) { [weak self] _ in
             guard let self else { return }
             // The panel changes size under a still pointer: look where it really is
             let there = self.panel.frame.insetBy(dx: -1, dy: -1).contains(NSEvent.mouseLocation)
-            if inside && there { self.open() } else if !inside && !there { self.close() }
+            if inside && there { self.open() } else if !inside && !there && !self.stays { self.close() }
         }
     }
 
     private func stripClicked() {
-        if app.popover.isShown { app.popover.performClose(nil); return }
-        if isOpen { openPopover(source: nil) } else { open(); panel.makeKey() }
+        app.popover.performClose(nil)
+        openAndStay()
+    }
+
+    /// The first click keeps it open; on the camera itself a second one closes it.
+    private func pageClicked(_ event: NSEvent) {
+        let onNotch = geometry.notch.contains(panel.convertPoint(toScreen: event.locationInWindow))
+        if stays && onNotch { close() } else { stay() }
+    }
+
+    func openAndStay() {
+        open()
+        if isOpen { stay() }
+    }
+
+    private func stay() {
+        guard !stays else { return }
+        stays = true
+        hoverTimer?.invalidate()
+        panel.makeKey()
+        panel.makeFirstResponder(web)
     }
 
     func open() {
-        guard !isOpen, !app.popover.isShown, panel.isVisible else { return }
+        guard !isOpen, panel.isVisible else { return }
         endMoment(next: false)
         isOpen = true
-        pushPage()
+        app.pageOpens { self.pushPage() }
         apply(animated: true)
     }
 
@@ -340,30 +369,24 @@ final class NotchController: NSObject {
         hoverTimer?.invalidate()
         guard isOpen else { return }
         isOpen = false
+        stays = false
         apply(animated: animated)
         DispatchQueue.main.asyncAfter(deadline: .now() + (animated && !instant ? NotchToken.openDuration : 0)) { [weak self] in
-            self?.yieldKeyboard()
+            guard let self, !self.isOpen else { return }
+            // Gives the keyboard back to the app the user is in
+            if self.panel.isKeyWindow {
+                self.panel.orderOut(nil)
+                self.panel.orderFrontRegardless()
+            }
+            self.evaluate("if(window.resetNotch) window.resetNotch()")   // opens on the overview again
+            self.app.applyDisplay()   // a switch to the menu bar made in settings
         }
-    }
-
-    /// Gives the keyboard back to the app the user is in. Never under an open popover:
-    /// it hangs from this panel and would go with it.
-    private func yieldKeyboard() {
-        guard !isOpen, panel.isKeyWindow, !app.popover.isShown else { return }
-        panel.orderOut(nil)
-        panel.orderFrontRegardless()
-    }
-
-    /// "" = the overview.
-    func openPopover(source: String?) {
-        close(animated: false)
-        app.showPopover(source: source.flatMap { $0.isEmpty ? nil : $0 })
     }
 
     // MARK: Moments
 
     func play(_ moments: [NotchMoment]) {
-        // Open, or the popover is: the numbers are on screen already. Full screen: only the notification.
+        // The numbers are on screen already, or full screen: only the notification.
         guard !moments.isEmpty, panel.isVisible, !isOpen, !app.popover.isShown else { return }
         for m in moments {
             app.log("notch: moment \(m.kind)")
@@ -444,6 +467,8 @@ extension AppDelegate {
         let ws = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification, NSWorkspace.didWakeNotification] {
             ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                // Another app, another space or a link opened from the notch
+                self?.notch?.close()
                 self?.notch?.updateFullScreen()
                 // The window list settles a moment after the space changed
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self?.notch?.updateFullScreen() }
@@ -458,8 +483,8 @@ extension AppDelegate {
         applyDisplay()
     }
 
-    /// Shows the numbers where they belong now. While the popover is open the place it
-    /// hangs from stays until it closes (`popoverDidClose` calls this again).
+    /// Shows the numbers where they belong now. The place a choice was made in stays until
+    /// it closes; then this is called again.
     func applyDisplay() {
         let g = currentNotch()
         state.hasNotch = g != nil
@@ -473,8 +498,8 @@ extension AppDelegate {
         } else {
             // Always set: macOS remembers a hidden item across starts
             if !statusItem.isVisible { statusItem.isVisible = true }
-            if notch != nil, !popover.isShown {
-                notch?.remove()
+            if let n = notch, !n.isOpen || g == nil {
+                n.remove()
                 notch = nil
                 log("display: menu bar")
             }
@@ -486,9 +511,7 @@ extension AppDelegate {
     }
 
     func notchPageData() -> JSONObject {
-        let data = formatter.notchData(limits: loadJSONObject(paths.limits), others: otherSnapshots(), settings: settings, state: state, lang: lang)
-        notchSourceCount = (data["sources"] as? [Any])?.count ?? 0
-        return data
+        formatter.notchData(limits: loadJSONObject(paths.limits), others: otherSnapshots(), settings: settings, state: state, lang: lang)
     }
 
     /// Other running apps that use the notch: said in settings, nothing is done about it.
