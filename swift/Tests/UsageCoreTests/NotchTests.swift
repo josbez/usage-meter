@@ -38,10 +38,14 @@ final class NotchTests: FixtureCase {
     func testGeometry() {
         XCTAssertEqual(geo.notch, CGRect(x: 918, y: 1291, width: 220, height: 38))
         XCTAssertNil(NotchGeometry(screen: screen, left: nil, right: nil, safeTop: 0))
-        // One width, centred on the camera: opening and moments only grow downwards
-        XCTAssertEqual(geo.width(left: 90, right: 60), 480)
-        XCTAssertEqual(geo.width(left: 30, right: 0), 480)
-        XCTAssertEqual(geo.width(left: 150, right: 60), 520)   // a wing that needs more: both grow
+        // Closed: the wider wing, mirrored. Every shape is centred on the camera
+        XCTAssertEqual(geo.closedWidth(left: 90, right: 60), 400)
+        XCTAssertEqual(geo.closedWidth(left: 60, right: 90), 400)
+        XCTAssertEqual(geo.closedWidth(left: 34, right: 0), 288)              // only the ring
+        XCTAssertEqual(geo.closedWidth(left: 34, right: 0, line: 310), 310)   // a long line below
+        XCTAssertEqual(geo.openWidth(closed: 288), 480)
+        XCTAssertEqual(geo.openWidth(closed: 520), 520)
+        for w in [288.0, 400, 480] { XCTAssertEqual(geo.frame(width: w, below: 24).midX, geo.notch.midX) }
         XCTAssertEqual(geo.frame(width: 480), CGRect(x: 788, y: 1291, width: 480, height: 38))
         XCTAssertEqual(geo.frame(width: 480, below: 24), CGRect(x: 788, y: 1267, width: 480, height: 62))
         XCTAssertEqual(geo.frame(width: 480, below: 200), CGRect(x: 788, y: 1091, width: 480, height: 238))

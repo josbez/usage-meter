@@ -23,7 +23,7 @@ public enum NotchToken {
     public static let textClosed = 13.0
     public static let textMoment = 11.0
     public static let drop = 24.0
-    public static let width = 480.0          // closed and open: opening only grows downwards
+    public static let width = 480.0          // open; closed is as narrow as its text
     public static let hoverDelay = 0.4
     public static let closeDelay = 0.3
     public static let openDuration = 0.25
@@ -71,11 +71,14 @@ public struct NotchGeometry: Equatable {
         guard notch.width > 0 else { return nil }
     }
 
-    /// One width for every state, equal wings either side of the camera, so nothing moves
-    /// sideways. Wider than the token only when a wing's text needs it.
-    public func width(left: CGFloat, right: CGFloat) -> CGFloat {
-        min(max(CGFloat(NotchToken.width), notch.width + 2 * max(left, right)), screen.width)
+    /// Closed: the wider wing decides, the other one mirrors it, so the middle is always the
+    /// camera. `line`: a moment's text below, which has to fit too.
+    public func closedWidth(left: CGFloat, right: CGFloat, line: CGFloat = 0) -> CGFloat {
+        min(max(notch.width + 2 * max(left, right), line), screen.width)
     }
+
+    /// Open: the page's width, never narrower than closed. Grows equally to both sides.
+    public func openWidth(closed: CGFloat) -> CGFloat { min(max(CGFloat(NotchToken.width), closed), screen.width) }
 
     /// `below`: what hangs under the menu bar (nothing, a moment's line, the open page).
     public func frame(width: CGFloat, below: CGFloat = 0) -> CGRect {

@@ -185,7 +185,7 @@ The closed notch is drawn in Swift (`NotchToken` in `UsageCore/Notch.swift`), th
 | `--notch-ring`, `--notch-ring-stroke` | 16, 2 | Closed ring |
 | `--notch-text-closed` / `-moment` | 13 / 11 | Closed text; the line below after a reset |
 | `--notch-drop` | 24 | Height of that line |
-| `--notch-width` | 480 | Every state, closed and open, centred on the camera |
+| `--notch-width` | 480 | Open; closed is as narrow as its text |
 | `--notch-surface`, `--notch-segment` | #1C1C1E, #48484A | Settings and detail cards, chosen segment |
 | `--notch-pad-open`, `--notch-radius-card` / `-row` | 18, 14 / 10 | Open panel, card, row |
 | `--notch-ring-open`, `--notch-text-value` / `-row` | 52, 44 / 18 | The big ring and number; % in a row |
@@ -193,7 +193,7 @@ The closed notch is drawn in Swift (`NotchToken` in `UsageCore/Notch.swift`), th
 | `--notch-delay-open` / `-close` | 0.4s / 0.3s | Pointer on it, pointer gone |
 | `--notch-dur-open` / `-moment` / `-reset` | 0.25s / 2.5s / 3s | Opening; how long a moment stays |
 
-- **One width:** nothing ever moves sideways. Opening, another screen and a moment only change the height. Only a wing whose text doesn't fit makes the whole shape wider, on both sides.
+- **Always centred on the camera:** closed, the wider side decides and the other side mirrors it, so it covers as little of the menu bar as it can. Opening grows equally to both sides, a moment only downwards.
 - **Closed:** the source closest to a limit, as in the menu bar. Outer left: ring (or emoji) and "26% / 35%"; outer right: the session timer. The Content setting applies here too: All, Session (no week, no timer), Icon (no numbers). Old numbers are grey without a timer; no numbers is an empty ring and "—".
 - **Colour:** Stress (default) or Mono (white; old numbers stay grey). Orange (`--stress-mid`) while extra usage or credits are being spent, neutral when the monthly cap is reached.
 - **Open:** everything happens in the notch itself, never in a popover: the overview, a source and the settings are one black shape that grows. The menu bar high strip is the header: gear (or back and the title) left of the camera, refresh right of it.

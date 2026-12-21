@@ -44,6 +44,7 @@ struct NotchDrawing {
         return Self.pads + icon + (left.length > 0 ? CGFloat(NotchToken.gap) + left.size().width.rounded(.up) : 0)
     }
     var rightWidth: CGFloat { right.length > 0 ? Self.pads + right.size().width.rounded(.up) : 0 }
+    var lineWidth: CGFloat { line.map { $0.size().width.rounded(.up) + 2 * CGFloat(NotchToken.radiusClosed) } ?? 0 }
     var drop: CGFloat { line == nil ? 0 : CGFloat(NotchToken.drop) }
 
     /// `strip`: the menu bar high row, with the camera in its middle.
@@ -280,7 +281,7 @@ final class NotchController: NSObject {
     private func pushPage() {
         var notchData = app.notchPageData()
         // The page puts its header left and right of the camera
-        notchData["geometry"] = ["notch": geometry.notch.width, "strip": geometry.notch.height, "width": width(drawing)]
+        notchData["geometry"] = ["notch": geometry.notch.width, "strip": geometry.notch.height]
         guard let json = try? JSONSerialization.data(withJSONObject: ["notch": notchData, "data": app.pageData()]),
               let text = String(data: json, encoding: .utf8) else { return }
         evaluate("if(window.updateNotch) window.updateNotch(\(text))")
@@ -296,12 +297,12 @@ final class NotchController: NSObject {
 
     // MARK: Shape
 
-    private func width(_ d: NotchDrawing) -> CGFloat { geometry.width(left: d.leftWidth, right: d.rightWidth) }
 
     private var instant: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     private func apply(animated: Bool) {
-        let w = width(drawing), closed = geometry.frame(width: w, below: drawing.drop)
+        let closedWidth = geometry.closedWidth(left: drawing.leftWidth, right: drawing.rightWidth, line: drawing.lineWidth)
+        let closed = geometry.frame(width: closedWidth, below: drawing.drop), w = geometry.openWidth(closed: closedWidth)
         root.webSize = NSSize(width: w, height: pageHeight)
         root.stripFrame = closed
         root.strip.drawing = drawing
