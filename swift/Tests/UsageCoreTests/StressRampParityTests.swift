@@ -70,7 +70,11 @@ final class StressRampParityTests: XCTestCase {
             ("--notch-delay-open", NotchToken.hoverDelay), ("--notch-delay-close", NotchToken.closeDelay),
             ("--notch-dur-open", NotchToken.openDuration), ("--notch-dur-moment", NotchToken.momentDuration),
             ("--notch-dur-reset", NotchToken.resetDuration), ("--stress-track", NotchToken.track * 100),
-            ("--notch-spring-response", NotchToken.springResponse), ("--notch-spring-damping", NotchToken.springDamping),
+            ("--notch-spring-open-response", NotchToken.springOpenResponse), ("--notch-spring-open-damping", NotchToken.springOpenDamping),
+            ("--notch-spring-close-response", NotchToken.springCloseResponse), ("--notch-spring-close-damping", NotchToken.springCloseDamping),
+            ("--notch-spring-width-response", NotchToken.springWidthResponse), ("--notch-spring-width-damping", NotchToken.springWidthDamping),
+            ("--notch-overshoot-max", NotchToken.overshootMax), ("--notch-flare-max", NotchToken.flareMax),
+            ("--notch-flare-gain", NotchToken.flareGain), ("--notch-content-lift", NotchToken.contentLift),
         ]
         for (name, value) in numbers {
             let re = try NSRegularExpression(pattern: "\\Q\(name)\\E:\\s*([0-9.]+)(px|s|%)?;")

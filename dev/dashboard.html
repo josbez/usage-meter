@@ -157,8 +157,16 @@
     --notch-dur-open: 0.25s;
     --notch-dur-moment: 2.5s;
     --notch-dur-reset: 3s;
-    --notch-spring-response: 0.42s; /* the shape moves on a spring: one swing */
-    --notch-spring-damping: 0.72;    /* share damped; 1 = no overshoot */
+    --notch-spring-open-response: 0.4s;   /* growing: one swing */
+    --notch-spring-open-damping: 0.74;    /* share damped; 1 = no overshoot */
+    --notch-spring-close-response: 0.3s;  /* shrinking: never past the menu bar line */
+    --notch-spring-close-damping: 1;
+    --notch-spring-width-response: 0.3s;  /* the width leads when growing */
+    --notch-spring-width-damping: 0.8;
+    --notch-overshoot-max: 10px;          /* soft cap past the target */
+    --notch-flare-max: 20px;              /* top corners while moving */
+    --notch-flare-gain: 0.005;            /* px of flare per px/s of vertical speed */
+    --notch-content-lift: 6px;            /* the page sinks in from this far up */
   }
   @media (prefers-color-scheme: dark) {
     :root {
