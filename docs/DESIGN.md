@@ -193,11 +193,13 @@ The closed notch is drawn in Swift (`NotchToken` in `UsageCore/Notch.swift`), th
 | `--notch-delay-open` / `-close` | 0.4s / 0.3s | Pointer on it, pointer gone |
 | `--notch-dur-open` / `-moment` / `-reset` | 0.25s / 2.5s / 3s | Opening (reference); how long a moment stays |
 | `--notch-spring-open-` / `-close-` / `-width-response`, `-damping` | 0.4s / 0.74, 0.3s / 1, 0.3s / 0.8 | Growing bounces a little; shrinking never (it would dip into the menu bar); the width leads |
-| `--notch-overshoot-max`, `--notch-flare-max` / `-gain` | 10, 20 / 0.005 | Soft cap past the target; top corners flare with vertical speed |
+| `--notch-overshoot-max`, `--notch-radius-span` | 10, 120 | Soft cap past the target; the radius is the open one from this far down, so a taller page never makes the corners jump |
+| `--notch-flare-extra` / `-gain` / `-ease` | 8, 0.005, 0.06s | Top corners bend up to this much further than the radius with vertical speed, eased in; at rest top and bottom are equal |
+| `--notch-content-fade` | 0.12s | Fastest full fade of the page, also when a move turns around |
 | `--notch-content-lift` | 6 | The page sinks in from this far up |
 
 - **Shape:** one black shape that flows into the screen's top edge: its top corners bend outwards with the same radius as its round bottom corners (`notchShape` in `UsageCore/Notch.swift`). At rest the window is exactly that shape.
-- **Motion (taak 89, advice of three motion designers):** growing on a light spring, a little past its target and back; shrinking without any bounce. The width leads, the radius follows the height, the top corners flare while it moves fast. The page fades in late and sinks 6 pt into place, so it lands with the shape; closing, it is gone before half. The closed strip appears once the shape is nearly closed. A new move starts from wherever the shape is, with its speed. Never sideways.
+- **Motion (taak 89, advice of three motion designers):** growing on a light spring, a little past its target and back; shrinking without any bounce. The width leads, the radius follows the height, the top corners flare while it moves fast. The page fades in late and sinks 6 pt into place, so it lands with the shape; closing, it is gone before half. The closed strip fades only between open and closed (never for a moment) and appears once the shape is nearly closed. A new move starts from wherever the shape is, with its speed. Never sideways.
 - **Always centred on the camera:** closed, the wider side decides and the other side mirrors it, so it covers as little of the menu bar as it can. Opening grows equally to both sides, a moment only downwards.
 - **Closed:** the source closest to a limit, as in the menu bar. Outer left: ring (or emoji) and "26% / 35%"; outer right: the session timer. The Content setting applies here too: All, Session (no week, no timer), Icon (no numbers). Old numbers are grey without a timer; no numbers is an empty ring and "—".
 - **Colour:** Stress (default) or Mono (white; old numbers stay grey). Orange (`--stress-mid`) while extra usage or credits are being spent, neutral when the monthly cap is reached.
