@@ -158,6 +158,8 @@ final class CursorTests: XCTestCase {
         XCTAssertEqual(pressure(s, now: now), 0)
         XCTAssertEqual(pressure(snapshot(pct: 92), now: now), 92)
         XCTAssertFalse(f.sourceTitle(s, style: "full", lang: "en", theme: nil).contains("h"))
+        // No week: none shown, never a made-up 0% (task 93)
+        XCTAssertFalse(f.sourceTitle(snapshot(pct: 95), style: "full", lang: "en", theme: nil).contains("/"))
     }
 
     func testNoNotificationsOrHistoryForAMonth() {

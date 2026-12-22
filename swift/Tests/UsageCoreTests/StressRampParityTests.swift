@@ -73,7 +73,8 @@ final class StressRampParityTests: XCTestCase {
             ("--notch-spring-open-response", NotchToken.springOpenResponse), ("--notch-spring-open-damping", NotchToken.springOpenDamping),
             ("--notch-spring-close-response", NotchToken.springCloseResponse), ("--notch-spring-close-damping", NotchToken.springCloseDamping),
             ("--notch-spring-width-response", NotchToken.springWidthResponse), ("--notch-spring-width-damping", NotchToken.springWidthDamping),
-            ("--notch-overshoot-max", NotchToken.overshootMax), ("--notch-flare-max", NotchToken.flareMax),
+            ("--notch-overshoot-max", NotchToken.overshootMax), ("--notch-flare-extra", NotchToken.flareExtra),
+            ("--notch-radius-span", NotchToken.radiusSpan), ("--notch-flare-ease", NotchToken.flareEase), ("--notch-content-fade", NotchToken.contentFade),
             ("--notch-flare-gain", NotchToken.flareGain), ("--notch-content-lift", NotchToken.contentLift),
         ]
         for (name, value) in numbers {

@@ -33,7 +33,7 @@ final class NotchShapeTests: XCTestCase {
 
     func testFlareWidensOnlyTheTop() {
         let p = notchShape(body: body, radius: 12, flare: 20)
-        XCTAssertEqual(p.boundingBox.width, 340, accuracy: 0.001)
+        XCTAssertEqual(p.boundingBox.width, 340, accuracy: 0.001)   // any flare the shape is given
         XCTAssertTrue(p.contains(CGPoint(x: 112, y: 1)))   // bottom corners unchanged
     }
 
@@ -77,16 +77,35 @@ final class NotchShapeTests: XCTestCase {
     func testRadiusFollowsTheHeight() {
         XCTAssertEqual(notchRadius(below: 0, closedBelow: 0, openBelow: 163), 12)
         XCTAssertEqual(notchRadius(below: 163, closedBelow: 0, openBelow: 163), 22)
-        XCTAssertEqual(notchRadius(below: 81.5, closedBelow: 0, openBelow: 163), 17)
+        XCTAssertEqual(notchRadius(below: 60, closedBelow: 0, openBelow: 163), 17)
         XCTAssertEqual(notchRadius(below: 300, closedBelow: 0, openBelow: 163), 22)
     }
 
+    /// Opening a source's detail (163 to 511 below) must not make the corners jump (task 93)
+    func testTallerPageKeepsTheRadius() {
+        XCTAssertEqual(notchRadius(below: 163, closedBelow: 0, openBelow: 511), 22)
+    }
+
+    /// Fully alpha always (dt large), with the direction rules
     func testContentLandsLateAndLeavesEarly() {
-        XCTAssertEqual(contentAlpha(progress: 0.25, opening: true, now: 0), 0)
-        XCTAssertEqual(contentAlpha(progress: 0.8, opening: true, now: 0), 1)
-        XCTAssertEqual(contentAlpha(progress: 0.5, opening: false, now: 1), 0)
+        XCTAssertEqual(contentAlpha(progress: 0.25, opening: true, now: 0, dt: 1), 0)
+        XCTAssertEqual(contentAlpha(progress: 0.8, opening: true, now: 0, dt: 1), 1)
+        XCTAssertEqual(contentAlpha(progress: 0.5, opening: false, now: 1, dt: 1), 0)
         // Never back: a resize while open keeps the page shown
-        XCTAssertEqual(contentAlpha(progress: 0.3, opening: true, now: 1), 1)
+        XCTAssertEqual(contentAlpha(progress: 0.3, opening: true, now: 1, dt: 1), 1)
+    }
+
+    /// A move that turns around halfway: no jump in one frame (task 93)
+    func testContentNeverJumps() {
+        let frame = 1.0 / 120
+        let a = contentAlpha(progress: 0.6, opening: false, now: 0.64, dt: frame)
+        XCTAssertLessThanOrEqual(abs(a - 0.64), frame / NotchToken.contentFade + 1e-9)
+        let b = contentAlpha(progress: 0.6, opening: true, now: 0.17, dt: frame)
+        XCTAssertLessThanOrEqual(abs(b - 0.17), frame / NotchToken.contentFade + 1e-9)
+    }
+
+    func testFlareNeverBelowTheRadius() {
+        XCTAssertGreaterThan(NotchToken.flareExtra, 0)
     }
 
     func testALateFrameStaysStable() {

@@ -129,12 +129,14 @@ public let appearanceStyles = ["system", "light", "dark"]
 public let noDataTitle = "—"
 
 /// core.status_title(): 'full': 😅 45% / 82% · 2u10m, 'session': 😅 45%, 'emoji': 😅.
-public func statusTitle(session: Int, weekly: Int, compact: String, style: String,
+/// `weekly` nil: the source has no week (only a month or a session): no week shown,
+/// never a made-up 0% (task 93).
+public func statusTitle(session: Int, weekly: Int?, compact: String, style: String,
                         theme: FaceTheme? = nil) -> String {
     let face = faceIcon(session, theme: theme)
     switch style {
     case "emoji": return face
     case "session": return "\(face) \(session)%"
-    default: return "\(face) \(session)% / \(weekly)% · \(compact)"
+    default: return "\(face) \(session)%" + (weekly.map { " / \($0)%" } ?? "") + " · \(compact)"
     }
 }
