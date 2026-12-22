@@ -29,6 +29,22 @@ public enum NotchToken {
     public static let openDuration = 0.25
     public static let momentDuration = 2.5
     public static let resetDuration = 3.0
+    /// The shape moves on springs (taak 89): seconds per swing, and how much of the swing
+    /// is damped (1 = no overshoot). Growing bounces a little, shrinking never does: it
+    /// would dip into the menu bar. The width leads when growing.
+    public static let springOpenResponse = 0.40
+    public static let springOpenDamping = 0.74
+    public static let springCloseResponse = 0.30
+    public static let springCloseDamping = 1.0
+    public static let springWidthResponse = 0.30
+    public static let springWidthDamping = 0.80
+    /// Past its target the shape goes at most this far, softly.
+    public static let overshootMax = 10.0
+    /// While moving, the top corners flare up to this radius, like a drop from the edge.
+    public static let flareMax = 20.0
+    public static let flareGain = 0.005      // extra radius per pt/s of vertical speed
+    /// The page sinks in from this far above.
+    public static let contentLift = 6.0
     /// --stress-track: the ring's track is the ring colour at this share.
     public static let track = 0.30
 }
@@ -85,6 +101,92 @@ public struct NotchGeometry: Equatable {
         let h = min(below, screen.height - notch.height)
         return CGRect(x: notch.midX - width / 2, y: notch.minY - h, width: width, height: notch.height + h)
     }
+}
+
+// MARK: - Shape and motion (taak 89, 91)
+
+/// The black shape: bottom corners round, and at the top the same radius bent outwards,
+/// so the shape flows into the screen's top edge. `body`: the part below those top
+/// corners, its maxY is the top of the screen. Origin bottom left. Wider than `body` by
+/// `flare` (at rest: `radius`) on each side at the very top.
+public func notchShape(body: CGRect, radius: CGFloat, flare: CGFloat? = nil) -> CGPath {
+    let r = max(0, min(radius, body.height / 2, body.width / 2))
+    let f = max(0, min(flare ?? radius, body.height - r))
+    let x0 = body.minX, x1 = body.maxX, y0 = body.minY, top = body.maxY
+    let p = CGMutablePath()
+    p.move(to: CGPoint(x: x0 - f, y: top))
+    p.addArc(center: CGPoint(x: x0 - f, y: top - f), radius: f, startAngle: .pi / 2, endAngle: 0, clockwise: true)
+    p.addLine(to: CGPoint(x: x0, y: y0 + r))
+    p.addArc(center: CGPoint(x: x0 + r, y: y0 + r), radius: r, startAngle: .pi, endAngle: 3 * .pi / 2, clockwise: false)
+    p.addLine(to: CGPoint(x: x1 - r, y: y0))
+    p.addArc(center: CGPoint(x: x1 - r, y: y0 + r), radius: r, startAngle: 3 * .pi / 2, endAngle: 2 * .pi, clockwise: false)
+    p.addLine(to: CGPoint(x: x1, y: top - f))
+    p.addArc(center: CGPoint(x: x1 + f, y: top - f), radius: f, startAngle: .pi, endAngle: .pi / 2, clockwise: true)
+    p.closeSubpath()
+    return p
+}
+
+public struct NotchSpring: Equatable {
+    public let response: Double
+    public let damping: Double
+    public init(response: Double, damping: Double) { self.response = response; self.damping = damping }
+
+    public static let open = NotchSpring(response: NotchToken.springOpenResponse, damping: NotchToken.springOpenDamping)
+    public static let close = NotchSpring(response: NotchToken.springCloseResponse, damping: NotchToken.springCloseDamping)
+    public static let width = NotchSpring(response: NotchToken.springWidthResponse, damping: NotchToken.springWidthDamping)
+
+    /// The share of a move it goes past its target, at most.
+    public var overshoot: Double { damping >= 1 ? 0 : exp(-damping * .pi / (1 - damping * damping).squareRoot()) }
+}
+
+/// What the eye sees of a value on a spring: past its target it slows down softly and
+/// never goes further than `NotchToken.overshootMax`.
+public func softOvershoot(_ value: Double, target: Double, from start: Double) -> Double {
+    let past = start <= target ? value - target : target - value
+    guard past > 0 else { return value }
+    let m = NotchToken.overshootMax, shown = m * tanh(past / m)
+    return start <= target ? target + shown : target - shown
+}
+
+/// The radius follows the height: closed radius at the closed height, open radius at
+/// the open height, in between in proportion.
+public func notchRadius(below: Double, closedBelow: Double, openBelow: Double) -> Double {
+    let span = openBelow - closedBelow
+    let t = span > 0 ? min(max((below - closedBelow) / span, 0), 1) : 0
+    return NotchToken.radiusClosed + (NotchToken.radiusOpen - NotchToken.radiusClosed) * t
+}
+
+/// How far the page is shown, from how far the shape has grown (`progress` 0 closed,
+/// 1 open). Opening it comes late, so it lands with the shape; closing it is gone
+/// before half. Only ever further in the direction of the move, so a resize while
+/// open or a change of direction never makes it flicker.
+public func contentAlpha(progress: Double, opening: Bool, now: Double) -> Double {
+    let p = min(max(progress, 0), 1)
+    if opening { return max(now, min(max((p - 0.3) / 0.5, 0), 1)) }
+    return min(now, min(max((p - 0.5) / 0.4, 0), 1))
+}
+
+/// One number on a spring. Steps of at most 1/240 s, so a late frame stays stable.
+public struct SpringValue: Equatable {
+    public var value: Double
+    public var velocity = 0.0
+    public var target: Double
+    public init(_ value: Double) { self.value = value; target = value }
+
+    public var isSettled: Bool { abs(value - target) < 0.25 && abs(velocity) < 4 }
+
+    public mutating func step(_ dt: Double, _ spring: NotchSpring) {
+        let k = pow(2 * .pi / spring.response, 2), c = 4 * .pi * spring.damping / spring.response
+        var left = dt
+        while left > 0 {
+            let h = min(left, 1.0 / 240)
+            velocity += (-k * (value - target) - c * velocity) * h
+            value += velocity * h
+            left -= h
+        }
+    }
+
+    public mutating func snap() { value = target; velocity = 0 }
 }
 
 // MARK: - Full screen
