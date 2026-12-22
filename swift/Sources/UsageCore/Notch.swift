@@ -29,6 +29,10 @@ public enum NotchToken {
     public static let openDuration = 0.25
     public static let momentDuration = 2.5
     public static let resetDuration = 3.0
+    /// The shape moves on a spring (taak 89): seconds per swing, and how much of the
+    /// swing is damped (1 = no overshoot).
+    public static let springResponse = 0.42
+    public static let springDamping = 0.72
     /// --stress-track: the ring's track is the ring colour at this share.
     public static let track = 0.30
 }
@@ -85,6 +89,68 @@ public struct NotchGeometry: Equatable {
         let h = min(below, screen.height - notch.height)
         return CGRect(x: notch.midX - width / 2, y: notch.minY - h, width: width, height: notch.height + h)
     }
+}
+
+// MARK: - Shape and motion (taak 89, 91)
+
+/// The black shape: bottom corners round, and at the top the same radius bent outwards,
+/// so the shape flows into the screen's top edge. `body`: the part below those top
+/// corners, its maxY is the top of the screen. Origin bottom left. Wider than `body` by
+/// `radius` on each side at the very top.
+public func notchShape(body: CGRect, radius: CGFloat) -> CGPath {
+    let r = max(0, min(radius, body.height / 2, body.width / 2))
+    let x0 = body.minX, x1 = body.maxX, y0 = body.minY, top = body.maxY
+    let p = CGMutablePath()
+    p.move(to: CGPoint(x: x0 - r, y: top))
+    p.addArc(center: CGPoint(x: x0 - r, y: top - r), radius: r, startAngle: .pi / 2, endAngle: 0, clockwise: true)
+    p.addLine(to: CGPoint(x: x0, y: y0 + r))
+    p.addArc(center: CGPoint(x: x0 + r, y: y0 + r), radius: r, startAngle: .pi, endAngle: 3 * .pi / 2, clockwise: false)
+    p.addLine(to: CGPoint(x: x1 - r, y: y0))
+    p.addArc(center: CGPoint(x: x1 - r, y: y0 + r), radius: r, startAngle: 3 * .pi / 2, endAngle: 2 * .pi, clockwise: false)
+    p.addLine(to: CGPoint(x: x1, y: top - r))
+    p.addArc(center: CGPoint(x: x1 + r, y: top - r), radius: r, startAngle: .pi, endAngle: .pi / 2, clockwise: true)
+    p.closeSubpath()
+    return p
+}
+
+public struct NotchSpring: Equatable {
+    public let response: Double
+    public let damping: Double
+    public init(response: Double, damping: Double) { self.response = response; self.damping = damping }
+
+    public static let standard = NotchSpring(response: NotchToken.springResponse, damping: NotchToken.springDamping)
+    /// To compare in the β: `-notchMotion calm|elastic|bouncy` (dev build only).
+    public static let variants: [String: NotchSpring] = [
+        "calm": NotchSpring(response: 0.38, damping: 1),
+        "elastic": standard,
+        "bouncy": NotchSpring(response: 0.5, damping: 0.58),
+    ]
+
+    /// The share of a move it goes past its target, at most.
+    public var overshoot: Double { damping >= 1 ? 0 : exp(-damping * .pi / (1 - damping * damping).squareRoot()) }
+}
+
+/// One number on a spring. Steps of at most 1/240 s, so a late frame stays stable.
+public struct SpringValue: Equatable {
+    public var value: Double
+    public var velocity = 0.0
+    public var target: Double
+    public init(_ value: Double) { self.value = value; target = value }
+
+    public var isSettled: Bool { abs(value - target) < 0.25 && abs(velocity) < 4 }
+
+    public mutating func step(_ dt: Double, _ spring: NotchSpring) {
+        let k = pow(2 * .pi / spring.response, 2), c = 4 * .pi * spring.damping / spring.response
+        var left = dt
+        while left > 0 {
+            let h = min(left, 1.0 / 240)
+            velocity += (-k * (value - target) - c * velocity) * h
+            value += velocity * h
+            left -= h
+        }
+    }
+
+    public mutating func snap() { value = target; velocity = 0 }
 }
 
 // MARK: - Full screen

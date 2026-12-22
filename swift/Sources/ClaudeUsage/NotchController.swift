@@ -133,8 +133,8 @@ final class NotchPanel: NSPanel {
     override var canBecomeKey: Bool { true }    // after a click: Esc, Tab and the arrows work
 }
 
-/// Black, only its bottom corners round. Lays the strip and the page out from the notch's
-/// fixed place on the screen, so nothing shifts while the panel grows.
+/// Black, cut to the notch shape (`notchShape`). Lays the strip and the page out from the
+/// notch's fixed place on the screen, so nothing shifts while the panel grows.
 final class NotchRootView: NSView {
     let strip = NotchStripView()
     var web: NSView?
@@ -142,13 +142,23 @@ final class NotchRootView: NSView {
     var stripFrame = NSRect.zero    // on the screen
     var webSize = NSSize.zero
     var onHover: ((Bool) -> Void)?
+    private let mask = CAShapeLayer()
+    /// The visible shape, in this view's coordinates.
+    var shape: CGPath? {
+        didSet {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            mask.frame = bounds
+            mask.path = shape
+            CATransaction.commit()
+        }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor(NotchToken.bg).cgColor
-        layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        layer?.masksToBounds = true
+        layer?.mask = mask
         addSubview(strip)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -164,7 +174,8 @@ final class NotchRootView: NSView {
     /// The page lies over the strip, also while closed and invisible: a click is for the
     /// one that is showing.
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard bounds.contains(convert(point, from: superview)) else { return nil }
+        let p = convert(point, from: superview)
+        guard bounds.contains(p), shape?.contains(p) ?? true else { return nil }
         return strip.isHidden ? super.hitTest(point) : strip
     }
     override func setFrameSize(_ newSize: NSSize) {
@@ -195,6 +206,10 @@ final class NotchController: NSObject {
     private var queue: [NotchMoment] = []
     private var clickMonitor: Any?
     private var hiddenForFullScreen = false
+    /// The shape now and where it goes: width, what hangs below the menu bar, radius.
+    private var width = SpringValue(0), below = SpringValue(0), radius = SpringValue(NotchToken.radiusClosed)
+    private var ticker: Timer?
+    private var lastTick: CFTimeInterval = 0
 
     init(app: AppDelegate, geometry: NotchGeometry, content: NotchContent) {
         self.app = app
@@ -240,7 +255,7 @@ final class NotchController: NSObject {
         }
         // A click in any other app. (Mouse clicks, unlike keys, need no permission to see.)
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self, !self.panel.frame.contains(NSEvent.mouseLocation) else { return }
+            guard let self, !self.visibleBody.contains(NSEvent.mouseLocation) else { return }
             self.close()
         }
         apply(animated: false)
@@ -248,7 +263,7 @@ final class NotchController: NSObject {
     }
 
     func remove() {
-        [hoverTimer, momentTimer].forEach { $0?.invalidate() }
+        [hoverTimer, momentTimer, ticker].forEach { $0?.invalidate() }
         if let m = clickMonitor { NSEvent.removeMonitor(m) }
         for name in AppDelegate.pageMessages { web.configuration.userContentController.removeScriptMessageHandler(forName: name) }
         panel.orderOut(nil)
@@ -297,8 +312,16 @@ final class NotchController: NSObject {
 
     // MARK: Shape
 
-
     private var instant: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// Dev build: `defaults write <β id> notchMotion bouncy` to compare, read at every move.
+    private var spring: NotchSpring {
+        guard app.isDev, let name = UserDefaults.standard.string(forKey: "notchMotion") else { return .standard }
+        return NotchSpring.variants[name] ?? .standard
+    }
+
+    /// On the screen, without the top corners that bend outwards.
+    private var visibleBody: CGRect { geometry.frame(width: CGFloat(width.value), below: CGFloat(below.value)) }
 
     private func apply(animated: Bool) {
         let closedWidth = geometry.closedWidth(left: drawing.leftWidth, right: drawing.rightWidth, line: drawing.lineWidth)
@@ -307,23 +330,69 @@ final class NotchController: NSObject {
         root.stripFrame = closed
         root.strip.drawing = drawing
         root.needsLayout = true
-        let target = isOpen ? geometry.frame(width: w, below: pageHeight - geometry.notch.height) : closed
-        let radius = CGFloat(isOpen ? NotchToken.radiusOpen : NotchToken.radiusClosed)
+        width.target = Double(isOpen ? w : closedWidth)
+        below.target = Double(isOpen ? pageHeight - geometry.notch.height : drawing.drop)
+        radius.target = isOpen ? NotchToken.radiusOpen : NotchToken.radiusClosed
         root.strip.isHidden = isOpen          // the page's header takes its place
         web.setAccessibilityHidden(!isOpen)
         guard animated && !instant && panel.isVisible else {
-            panel.setFrame(target, display: true)
-            root.layer?.cornerRadius = radius
+            width.snap(); below.snap(); radius.snap()
+            settle()
             web.alphaValue = isOpen ? 1 : 0
             return
         }
+        // Room for the whole move, overshoot included, then only the shape moves
+        let to = geometry.frame(width: CGFloat(width.target), below: CGFloat(below.target))
+        let travel = max(abs(width.target - width.value) / 2, abs(below.target - below.value))
+        setPanel(around: visibleBody.union(to), shoulder: CGFloat(NotchToken.radiusOpen),
+                 margin: CGFloat(travel * spring.overshoot).rounded(.up) + 2)
+        startTicker()
         NSAnimationContext.runAnimationGroup { c in
             c.duration = NotchToken.openDuration
-            c.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            c.allowsImplicitAnimation = true
-            panel.animator().setFrame(target, display: true)
-            root.layer?.cornerRadius = radius
             web.animator().alphaValue = isOpen ? 1 : 0
+        }
+    }
+
+    private func setPanel(around body: CGRect, shoulder: CGFloat, margin: CGFloat) {
+        let s = geometry.screen
+        let minX = max(s.minX, body.minX - shoulder - margin), maxX = min(s.maxX, body.maxX + shoulder + margin)
+        let minY = max(s.minY, body.minY - margin)
+        let frame = CGRect(x: minX.rounded(.down), y: minY.rounded(.down), width: (maxX - minX).rounded(.up), height: s.maxY - minY.rounded(.down))
+        if panel.frame != frame { panel.setFrame(frame, display: false) }
+        render()
+    }
+
+    /// The shape as it is now, in the panel.
+    private func render() {
+        let o = panel.frame.origin
+        root.shape = notchShape(body: visibleBody.offsetBy(dx: -o.x, dy: -o.y), radius: CGFloat(radius.value))
+    }
+
+    /// At rest: the panel is exactly the shape, so nothing around it takes clicks.
+    private func settle() {
+        ticker?.invalidate()
+        ticker = nil
+        setPanel(around: visibleBody, shoulder: CGFloat(radius.value), margin: 0)
+    }
+
+    private func startTicker() {
+        guard ticker == nil else { return }
+        lastTick = CACurrentMediaTime()
+        let t = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)
+        ticker = t
+    }
+
+    private func tick() {
+        let now = CACurrentMediaTime(), dt = min(now - lastTick, 1.0 / 20)
+        lastTick = now
+        let sp = spring
+        width.step(dt, sp); below.step(dt, sp); radius.step(dt, sp)
+        if width.isSettled && below.isSettled && radius.isSettled {
+            width.snap(); below.snap(); radius.snap()
+            settle()
+        } else {
+            render()
         }
     }
 
@@ -335,7 +404,7 @@ final class NotchController: NSObject {
         hoverTimer = Timer.scheduledTimer(withTimeInterval: inside ? NotchToken.hoverDelay : NotchToken.closeDelay, repeats: false) { [weak self] _ in
             guard let self else { return }
             // The panel changes size under a still pointer: look where it really is
-            let there = self.panel.frame.insetBy(dx: -1, dy: -1).contains(NSEvent.mouseLocation)
+            let there = self.visibleBody.insetBy(dx: -1, dy: -1).contains(NSEvent.mouseLocation)
             if inside && there { self.open() } else if !inside && !there && !self.stays { self.close() }
         }
     }

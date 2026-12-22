@@ -107,7 +107,10 @@ if args.count == 7, args[1] == "--render-notch", let pct = Int(args[2]), let wee
     NSRect(x: 0, y: 0, width: w + 80, height: h + 30).fill()
     let strip = NSRect(x: 40, y: 30, width: w, height: h), r = CGFloat(NotchToken.radiusClosed)
     NSColor(NotchToken.bg).setFill()
-    NSBezierPath(roundedRect: NSRect(x: strip.minX, y: strip.minY, width: w, height: h + r), xRadius: r, yRadius: r).fill()
+    if let ctx = NSGraphicsContext.current?.cgContext {
+        ctx.addPath(notchShape(body: strip, radius: r))
+        ctx.fillPath()
+    }
     d.draw(in: strip)
     NSGraphicsContext.restoreGraphicsState()
     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[6]))

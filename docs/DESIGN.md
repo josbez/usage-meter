@@ -180,7 +180,7 @@ The closed notch is drawn in Swift (`NotchToken` in `UsageCore/Notch.swift`), th
 
 | Tokens | Values | Use |
 |---|---|---|
-| `--notch-radius-closed` / `-open` | 12 / 22 | Bottom corners only |
+| `--notch-radius-closed` / `-open` | 12 / 22 | Bottom corners, and the same radius bent outwards at the top |
 | `--notch-pad-outer` / `-inner`, `--notch-gap` | 11 / 7, 6 | Wing: screen side, notch side, ring to number |
 | `--notch-ring`, `--notch-ring-stroke` | 16, 2 | Closed ring |
 | `--notch-text-closed` / `-moment` | 13 / 11 | Closed text; the line below after a reset |
@@ -191,8 +191,11 @@ The closed notch is drawn in Swift (`NotchToken` in `UsageCore/Notch.swift`), th
 | `--notch-ring-open`, `--notch-text-value` / `-row` | 52, 44 / 18 | The big ring and number; % in a row |
 | `--notch-col-name` / `-pct`, `--notch-tr-col` | 132 / 54, 32 | Row columns; a week in the trends |
 | `--notch-delay-open` / `-close` | 0.4s / 0.3s | Pointer on it, pointer gone |
-| `--notch-dur-open` / `-moment` / `-reset` | 0.25s / 2.5s / 3s | Opening; how long a moment stays |
+| `--notch-dur-open` / `-moment` / `-reset` | 0.25s / 2.5s / 3s | The page fading in or out; how long a moment stays |
+| `--notch-spring-response` / `-damping` | 0.42s / 0.72 | The shape moves on a spring: one swing, share damped (1 = no overshoot) |
 
+- **Shape:** one black shape that flows into the screen's top edge: its top corners bend outwards with the same radius as its round bottom corners (`notchShape` in `UsageCore/Notch.swift`). At rest the window is exactly that shape.
+- **Motion:** width, height and radius move on a spring, a little past their target and back, never sideways. A new move starts from wherever the shape is.
 - **Always centred on the camera:** closed, the wider side decides and the other side mirrors it, so it covers as little of the menu bar as it can. Opening grows equally to both sides, a moment only downwards.
 - **Closed:** the source closest to a limit, as in the menu bar. Outer left: ring (or emoji) and "26% / 35%"; outer right: the session timer. The Content setting applies here too: All, Session (no week, no timer), Icon (no numbers). Old numbers are grey without a timer; no numbers is an empty ring and "—".
 - **Colour:** Stress (default) or Mono (white; old numbers stay grey). Orange (`--stress-mid`) while extra usage or credits are being spent, neutral when the monthly cap is reached.
@@ -201,7 +204,7 @@ The closed notch is drawn in Swift (`NotchToken` in `UsageCore/Notch.swift`), th
 - **Staying open:** pointer on it for 0.4 s opens it, 0.3 s gone closes it. After a click it stays, until a click elsewhere, on the camera, Esc (first back, then closed) or another app. It always opens on the overview.
 - **Settings:** the popover's own, without Theme (the notch is always black).
 - **Moments:** only when a number really changed, together with the notification, never repeated and never at start: thresholds, 100%, extra usage starting or used up, a reset (several sources share one). Always one line below the notch. None when notifications are off, in full screen or while open.
-- **Reduced motion:** no sliding, only the change.
+- **Reduced motion:** no spring, no sliding, only the change.
 - **Full screen:** hidden. **Screen capture:** excluded with `sharingType = .none`; not every capturing app has to respect that, so don't promise it.
 
 ## Verifying

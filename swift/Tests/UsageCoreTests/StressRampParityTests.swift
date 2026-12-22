@@ -70,9 +70,10 @@ final class StressRampParityTests: XCTestCase {
             ("--notch-delay-open", NotchToken.hoverDelay), ("--notch-delay-close", NotchToken.closeDelay),
             ("--notch-dur-open", NotchToken.openDuration), ("--notch-dur-moment", NotchToken.momentDuration),
             ("--notch-dur-reset", NotchToken.resetDuration), ("--stress-track", NotchToken.track * 100),
+            ("--notch-spring-response", NotchToken.springResponse), ("--notch-spring-damping", NotchToken.springDamping),
         ]
         for (name, value) in numbers {
-            let re = try NSRegularExpression(pattern: "\\Q\(name)\\E:\\s*([0-9.]+)(px|s|%);")
+            let re = try NSRegularExpression(pattern: "\\Q\(name)\\E:\\s*([0-9.]+)(px|s|%)?;")
             let s = Self.dashboard
             let m = try XCTUnwrap(re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)), name)
             XCTAssertEqual(Double(s[Range(m.range(at: 1), in: s)!])!, value, accuracy: 0.0001, name)
