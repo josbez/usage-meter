@@ -164,7 +164,10 @@
     --notch-spring-width-response: 0.3s;  /* the width leads when growing */
     --notch-spring-width-damping: 0.8;
     --notch-overshoot-max: 10px;          /* soft cap past the target */
-    --notch-flare-max: 20px;              /* top corners while moving */
+    --notch-flare-extra: 8px;             /* top corners while moving: up to this beyond the radius */
+    --notch-flare-ease: 0.06s;            /* the flare follows the speed this fast */
+    --notch-radius-span: 120px;           /* open radius from this far below the menu bar */
+    --notch-content-fade: 0.12s;          /* fastest full fade of the page */
     --notch-flare-gain: 0.005;            /* px of flare per px/s of vertical speed */
     --notch-content-lift: 6px;            /* the page sinks in from this far up */
   }
@@ -513,7 +516,8 @@
   }
   .progress-bar-extra[hidden] { display: none; }
   @media (prefers-reduced-motion: reduce) {
-    .breakdown, .week-toggle svg, .progress-bar-extra { transition: none; }
+    /* Reduce motion: nothing moves, shakes, spins or pulses; only the change (task 93) */
+    *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 
   .label-sm {
@@ -1865,6 +1869,10 @@ function showView(name, sourceId, back, instant) {
 
   const title = document.getElementById('headerTitle');
   const deeper = name !== 'main';
+  // Keyboard and VoiceOver keep their place: focus inside the old view, or on the gear
+  // or back button, moves to the button that leads back (task 93)
+  const active = document.activeElement;
+  const hadFocus = active && active !== document.body && (from.contains(active) || active.id === 'settingsBtn' || active.id === 'backBtn');
   const swap = () => {
     from.hidden = true;
     to.hidden = false;
@@ -1874,6 +1882,7 @@ function showView(name, sourceId, back, instant) {
     document.getElementById('backBtn').hidden = !deeper;
     title.textContent = viewTitle();
     reportHeight(undefined, name === 'main');
+    if (hadFocus) document.getElementById(deeper ? 'backBtn' : 'settingsBtn').focus({ preventScroll: true });
   };
 
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -68,6 +68,8 @@ extension AppDelegate {
             button.image = nil
             button.title = devMark + text
         }
+        // VoiceOver: the same sentence as the notch, not the emoji or "2u10m" (task 93)
+        button.setAccessibilityLabel(notchContentNow().label)
     }
 
     /// The coloured ring's track follows light/dark: redraw when it changes.

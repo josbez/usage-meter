@@ -220,6 +220,10 @@ final class NotchController: NSObject {
     private var lastTick: CFTimeInterval = 0
     /// Closing is finished once the shape is closed: then the keyboard goes back.
     private var closing = false
+    /// The closed strip fades only between open and closed, not for a moment.
+    private var wasOpen = false, stripFades = false
+    private var lastDt = 1.0 / 120
+    private var flareNow = 0.0
 
     init(app: AppDelegate, geometry: NotchGeometry, content: NotchContent) {
         self.app = app
@@ -286,7 +290,7 @@ final class NotchController: NSObject {
     func update(_ content: NotchContent) {
         if content != drawing.content || app.notchMono != drawing.mono {
             drawing = NotchDrawing(content: content, mono: app.notchMono, devMark: app.devMark, moment: drawing.moment)
-            apply(animated: !isOpen && !app.popover.isShown)
+            apply(animated: !app.popover.isShown)
         }
         pushPage()
     }
@@ -318,7 +322,7 @@ final class NotchController: NSObject {
         let h = min(max(height, geometry.notch.height + 40), geometry.screen.height * 0.85)
         guard h != pageHeight else { return }
         pageHeight = h
-        apply(animated: isOpen)
+        apply(animated: isOpen || ticker != nil)   // never cut a move short
     }
 
     // MARK: Shape
@@ -345,25 +349,20 @@ final class NotchController: NSObject {
         width.target = Double(isOpen ? w : closedWidth)
         below.target = isOpen ? openBelow : closedBelow
         web.setAccessibilityHidden(!isOpen)
+        if isOpen != wasOpen { stripFades = true }
+        wasOpen = isOpen
         guard animated && !instant && panel.isVisible else {
             width.snap(); below.snap()
-            root.strip.isHidden = isOpen
-            root.strip.alphaValue = 1
-            // Reduce motion: no movement, only a short crossfade of the page
-            NSAnimationContext.runAnimationGroup { c in
-                c.duration = animated && panel.isVisible ? 0.15 : 0
-                web.animator().alphaValue = isOpen ? 1 : 0
-            }
             root.contentLift = 0
-            settle()
+            settle(fade: animated && panel.isVisible)
             return
         }
-        root.strip.isHidden = false   // fades; at rest the page's header takes its place
+        if !isOpen || stripFades { root.strip.isHidden = false }   // fades; at rest the page's header takes its place
         // Room for the whole move, overshoot and the current speed included
         let to = geometry.frame(width: CGFloat(width.target), below: CGFloat(below.target))
         let travel = max(abs(width.target - width.value) / 2, abs(below.target - below.value))
         let carry = max(abs(width.velocity) / 2, abs(below.velocity)) * NotchSpring.open.response / (2 * .pi)
-        setPanel(around: visibleBody.union(to), shoulder: CGFloat(NotchToken.flareMax),
+        setPanel(around: visibleBody.union(to), shoulder: CGFloat(NotchToken.radiusOpen + NotchToken.flareExtra),
                  margin: CGFloat(min(travel * NotchSpring.open.overshoot, NotchToken.overshootMax) + carry).rounded(.up) + 2)
         startTicker()
     }
@@ -385,30 +384,45 @@ final class NotchController: NSObject {
     private func render() {
         let body = visibleBody
         let r = notchRadius(below: below.value, closedBelow: closedBelow, openBelow: openBelow)
-        let flare = min(NotchToken.flareMax, r + NotchToken.flareGain * abs(below.velocity))
+        // Eased in, so the first frame of a fast move doesn't make it jump
+        let flareTarget = min(NotchToken.flareExtra, NotchToken.flareGain * abs(below.velocity))
+        flareNow += (flareTarget - flareNow) * min(1, lastDt / NotchToken.flareEase)
+        let flare = r + (ticker != nil ? flareNow : 0)
         // A fast turn can outrun the room made for it: make more
         if ticker != nil, !panel.frame.contains(body.insetBy(dx: -CGFloat(flare), dy: 0)) {
-            let f = panelFrame(around: body.union(panel.frame), shoulder: CGFloat(NotchToken.flareMax), margin: 8)
+            let f = panelFrame(around: body.union(panel.frame), shoulder: CGFloat(NotchToken.radiusOpen + NotchToken.flareExtra), margin: 8)
             if f != panel.frame { panel.setFrame(f, display: false) }
         }
         let o = panel.frame.origin
         root.shape = notchShape(body: body.offsetBy(dx: -o.x, dy: -o.y), radius: CGFloat(r), flare: CGFloat(flare))
         guard ticker != nil else { return }
-        let a = contentAlpha(progress: progress, opening: isOpen, now: Double(web.alphaValue))
+        let a = contentAlpha(progress: progress, opening: isOpen, now: Double(web.alphaValue), dt: lastDt)
         web.alphaValue = CGFloat(a)
         root.contentLift = CGFloat(NotchToken.contentLift * (1 - a))
         // The closed strip appears once the shape is nearly closed, and leaves at once
-        let strip = 1 - min(max((below.value - closedBelow) / 16, 0), 1)
+        let strip = stripFades ? 1 - min(max((below.value - closedBelow) / 16, 0), 1) : 1
         root.strip.alphaValue = CGFloat(isOpen ? min(Double(root.strip.alphaValue), strip) : strip)
     }
 
     /// At rest: the panel is exactly the shape, so nothing around it takes clicks.
-    private func settle() {
+    /// `fade`: Reduce motion; the shape is there at once, the page and strip crossfade.
+    private func settle(fade: Bool = false) {
         stopTicker()
-        web.alphaValue = isOpen ? 1 : 0
+        stripFades = false
+        flareNow = 0
         root.contentLift = 0
-        root.strip.alphaValue = 1
         root.strip.isHidden = isOpen
+        if fade {
+            if !isOpen { root.strip.alphaValue = 0 }
+            NSAnimationContext.runAnimationGroup { c in
+                c.duration = 0.15
+                web.animator().alphaValue = isOpen ? 1 : 0
+                root.strip.animator().alphaValue = 1
+            }
+        } else {
+            web.alphaValue = isOpen ? 1 : 0
+            root.strip.alphaValue = 1
+        }
         setPanel(around: visibleBody, shoulder: CGFloat(notchRadius(below: below.value, closedBelow: closedBelow, openBelow: openBelow)), margin: 0)
         if closing && !isOpen { finishClose() }
     }
@@ -440,6 +454,7 @@ final class NotchController: NSObject {
     private func tick(_ now: CFTimeInterval) {
         let dt = min(max(now - lastTick, 0), 1.0 / 20)
         lastTick = now
+        lastDt = dt
         width.step(dt, width.target > width.value ? .width : .close)
         below.step(dt, below.target > belowFrom ? .open : .close)
         if width.isSettled && below.isSettled {

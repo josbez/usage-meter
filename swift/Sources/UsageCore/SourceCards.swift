@@ -118,7 +118,7 @@ extension UsageFormatter {
     public func sourceTitle(_ s: SourceSnapshot, style: String, lang: String, theme: FaceTheme?) -> String {
         let session = mainWindow(s), weekly = s.window(.weekly)
         return statusTitle(session: pyInt(session.map { currentUtilization($0, now: now) } ?? 0),
-                           weekly: pyInt(weekly.map { currentUtilization($0, now: now) } ?? 0),
+                           weekly: weekly.map { pyInt(currentUtilization($0, now: now)) },
                            // Hours until a month's end say nothing in the menu bar: "—"
                            compact: session?.kind == .monthly ? "—" : resetCompact(session?.resetsAt.map(isoString) ?? "", lang),
                            style: style, theme: theme)

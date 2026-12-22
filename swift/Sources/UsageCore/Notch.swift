@@ -40,9 +40,17 @@ public enum NotchToken {
     public static let springWidthDamping = 0.80
     /// Past its target the shape goes at most this far, softly.
     public static let overshootMax = 10.0
-    /// While moving, the top corners flare up to this radius, like a drop from the edge.
-    public static let flareMax = 20.0
+    /// While moving, the top corners flare up to this much beyond the radius, like a drop
+    /// from the edge. At rest top and bottom radius are the same.
+    public static let flareExtra = 8.0
     public static let flareGain = 0.005      // extra radius per pt/s of vertical speed
+    public static let flareEase = 0.06       // seconds the flare takes to follow the speed
+    /// The radius is the open one from this far below the menu bar, so a taller page
+    /// (a source's detail) never makes the corners jump.
+    public static let radiusSpan = 120.0
+    /// Fastest fade of the page: a whole fade takes at least this long, also when a move
+    /// turns around halfway.
+    public static let contentFade = 0.12
     /// The page sinks in from this far above.
     public static let contentLift = 6.0
     /// --stress-track: the ring's track is the ring colour at this share.
@@ -151,7 +159,7 @@ public func softOvershoot(_ value: Double, target: Double, from start: Double) -
 /// The radius follows the height: closed radius at the closed height, open radius at
 /// the open height, in between in proportion.
 public func notchRadius(below: Double, closedBelow: Double, openBelow: Double) -> Double {
-    let span = openBelow - closedBelow
+    let span = min(openBelow - closedBelow, NotchToken.radiusSpan)
     let t = span > 0 ? min(max((below - closedBelow) / span, 0), 1) : 0
     return NotchToken.radiusClosed + (NotchToken.radiusOpen - NotchToken.radiusClosed) * t
 }
@@ -159,11 +167,13 @@ public func notchRadius(below: Double, closedBelow: Double, openBelow: Double) -
 /// How far the page is shown, from how far the shape has grown (`progress` 0 closed,
 /// 1 open). Opening it comes late, so it lands with the shape; closing it is gone
 /// before half. Only ever further in the direction of the move, so a resize while
-/// open or a change of direction never makes it flicker.
-public func contentAlpha(progress: Double, opening: Bool, now: Double) -> Double {
+/// open never makes it flicker, and never faster than `NotchToken.contentFade`, so a
+/// move that turns around halfway doesn't make it jump.
+public func contentAlpha(progress: Double, opening: Bool, now: Double, dt: Double) -> Double {
     let p = min(max(progress, 0), 1)
-    if opening { return max(now, min(max((p - 0.3) / 0.5, 0), 1)) }
-    return min(now, min(max((p - 0.5) / 0.4, 0), 1))
+    let target = opening ? max(now, min(max((p - 0.3) / 0.5, 0), 1)) : min(now, min(max((p - 0.5) / 0.4, 0), 1))
+    let step = dt / NotchToken.contentFade
+    return now + min(max(target - now, -step), step)
 }
 
 /// One number on a spring. Steps of at most 1/240 s, so a late frame stays stable.
