@@ -79,20 +79,24 @@ final class NotchTests: FixtureCase {
     // MARK: Full screen (window lists as measured on macOS 27)
 
     func testFullScreen() {
-        let desk = -2147483603
         let zoomed = ScreenWindow(layer: 0, bounds: CGRect(x: 0, y: 39, width: 2056, height: 1290))
-        let icons = ScreenWindow(layer: desk, bounds: screen)
+        let icons = ScreenWindow(layer: -2147483603, bounds: screen)
         let wallpaper = ScreenWindow(layer: -2147483624, bounds: screen)
         let menubar = ScreenWindow(layer: 24, bounds: CGRect(x: 0, y: 0, width: 2056, height: 39))
-        func full(_ w: [ScreenWindow]) -> Bool { isFullScreen(w, screen: screen, menuBarHeight: 39, desktopLevel: desk) }
-        XCTAssertFalse(full([menubar, zoomed, icons, wallpaper]))   // zoomed: same frame, desktop still there
-        XCTAssertTrue(full([menubar, zoomed, wallpaper]))
-        XCTAssertFalse(full([menubar, wallpaper]))                  // nothing covers the screen
-        // Split View
-        XCTAssertTrue(full([ScreenWindow(layer: 0, bounds: CGRect(x: 0, y: 39, width: 1023, height: 1290)),
-                            ScreenWindow(layer: 0, bounds: CGRect(x: 1033, y: 39, width: 1023, height: 1290)), wallpaper]))
+        func full(_ w: [ScreenWindow], marker: Bool) -> Bool {
+            isFullScreen(w, screen: screen, menuBarHeight: 39, markerVisible: marker)
+        }
+        XCTAssertFalse(full([menubar, zoomed, icons, wallpaper], marker: true))   // zoomed: same frame
+        XCTAssertFalse(full([menubar, zoomed, wallpaper], marker: true))          // desktop icons off, Finder restarting
+        XCTAssertTrue(full([menubar, zoomed, wallpaper], marker: false))
+        XCTAssertFalse(full([menubar, wallpaper], marker: false))                 // nothing covers the screen
+        // Split View; two windows side by side on the desktop are not
+        let halves = [ScreenWindow(layer: 0, bounds: CGRect(x: 0, y: 39, width: 1023, height: 1290)),
+                      ScreenWindow(layer: 0, bounds: CGRect(x: 1033, y: 39, width: 1023, height: 1290)), wallpaper]
+        XCTAssertTrue(full(halves, marker: false))
+        XCTAssertFalse(full(halves, marker: true))
         // A full-screen app on another screen
-        XCTAssertFalse(full([ScreenWindow(layer: 0, bounds: CGRect(x: 2056, y: 0, width: 1920, height: 1080)), icons]))
+        XCTAssertFalse(full([ScreenWindow(layer: 0, bounds: CGRect(x: 2056, y: 0, width: 1920, height: 1080)), icons], marker: true))
     }
 
     // MARK: Closed
@@ -130,6 +134,14 @@ final class NotchTests: FixtureCase {
         XCTAssertEqual(f.notchTone(snap(claude(99, used: 40)), settings: settings), .stress(99))
         XCTAssertTrue(NotchTone.extra.rgb(mono: false) == stressStops[1])
         XCTAssertTrue(NotchTone.stress(80).rgb(mono: true) == NotchToken.text)
+        // Closed (taak 90): grey below 50%, colour from 50% on; mono stays white
+        for p in [0, 37, 49] {
+            XCTAssertTrue(NotchTone.stress(p).closedRGB(mono: false) == NotchToken.muted)
+            XCTAssertTrue(NotchTone.stress(p).rgb(mono: false) == stressColor(Double(p)))
+            XCTAssertTrue(NotchTone.stress(p).closedRGB(mono: true) == NotchToken.text)
+        }
+        for p in [50, 91, 100] { XCTAssertTrue(NotchTone.stress(p).closedRGB(mono: false) == stressColor(Double(p))) }
+        XCTAssertTrue(NotchTone.extra.closedRGB(mono: false) == stressStops[1])
     }
 
     func testOpenData() {

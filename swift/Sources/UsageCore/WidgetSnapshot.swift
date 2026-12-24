@@ -260,11 +260,12 @@ extension UsageFormatter {
 }
 
 /// Small widget: the pinned source while it is there, else the one closest to a
-/// limit (the menu bar's choice; first on a tie).
+/// limit (the menu bar's choice: fresh numbers before old ones; first on a tie).
 public func widgetSmallSource(_ views: [WidgetSourceView], pinned: String?) -> WidgetSourceView? {
     if let p = pinned, let v = views.first(where: { $0.id == p }) { return v }
     var best: WidgetSourceView? = nil
-    for v in views where best == nil || v.pressure > best!.pressure { best = v }
+    let fresh = views.filter { $0.updated == nil }
+    for v in fresh.isEmpty ? views : fresh where best == nil || v.pressure > best!.pressure { best = v }
     return best
 }
 
@@ -384,7 +385,7 @@ public func widgetAppAnswers(_ snap: WidgetSnapshot, _ views: [WidgetSourceView]
 public let widgetCardLight: RGB = (255, 255, 255)
 public let widgetCardDark: RGB = (44, 44, 46)
 /// --stress-tint: the small widget's card is tinted like a source card
-public let stressTint = 0.14
+public func stressTint(dark: Bool) -> Double { dark ? 0.10 : 0.14 }
 
 /// `p` of `a` over `b`.
 public func mixRGB(_ a: RGB, _ b: RGB, _ p: Double) -> RGB {

@@ -108,6 +108,7 @@ extension AppDelegate {
             case "refresh":
                 widgetRefresh(origin: "link")
             case "open":
+                if iconHidden { openWindow(); break }
                 if isShowingPage { break }
                 if let notch, statusItem.isVisible == false { notch.openAndStay() } else { togglePopover(nil) }
             default:

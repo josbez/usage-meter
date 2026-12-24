@@ -14,6 +14,10 @@ public struct AppState {
     public var hasNotch = false
     /// Name of another running app that uses the notch.
     public var otherNotchApp: String? = nil
+    /// Widgets on the desktop or in Notification Center (taak 83b).
+    public var widgets = WidgetPresence.unsupported
+    /// The popover is shown as a window, because there is no menu bar icon.
+    public var menubarHidden = false
 
     public init() {}
 }
@@ -81,7 +85,7 @@ extension UsageFormatter {
              "live": ["app-server", "oauth"].contains(s.extras["origin"] as? String ?? "")]
         }
         let limited = visible.filter(hasLimits)
-        let tight = tightestSource(limited, now: now) ?? claude
+        let tight = tightestSource(limited, now: now, staleAfter: staleAfterMinutes(refresh: refreshMinutes(settings))) ?? claude
         if limited.isEmpty {
             // No numbers from any source: "—", never a made-up 0%
             for style in menubarStyles { previews[style] = noDataTitle }
@@ -140,6 +144,8 @@ extension UsageFormatter {
             "menubar_style": settings["menubar_style"] ?? "full",
             "appearance": settings["appearance"] ?? "system",
             "notch": notchSettings(settings, state: state, lang: lang),
+            "show_menubar": showMenubarSettings(settings, state: state, lang: lang),
+            "menubar_hidden": state.menubarHidden,
             "refresh_minutes": refreshMinutes(settings),
             "menubar_icon": settings["menubar_icon"] ?? "ring",
             "menubar_ring": ringData,

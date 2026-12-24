@@ -70,20 +70,34 @@ final class SourceCardsTests: XCTestCase {
     // MARK: - Tightest source and menu bar
 
     func testTightestFollowsTheSession() {
-        XCTAssertEqual(tightestSource([claude, codex()], now: now)?.source.id, claudeDesktopSource)   // 42% session
-        XCTAssertEqual(tightestSource([claude, codex(session: 81)], now: now)?.source.id, codexSource)
+        XCTAssertEqual(tightestSource([claude, codex()], now: now, staleAfter: 15)?.source.id, claudeDesktopSource)   // 42% session
+        XCTAssertEqual(tightestSource([claude, codex(session: 81)], now: now, staleAfter: 15)?.source.id, codexSource)
         // Tie: Claude (first) stays
-        XCTAssertEqual(tightestSource([claude, codex(session: 42)], now: now)?.source.id, claudeDesktopSource)
-        XCTAssertNil(tightestSource([], now: now))
+        XCTAssertEqual(tightestSource([claude, codex(session: 42)], now: now, staleAfter: 15)?.source.id, claudeDesktopSource)
+        XCTAssertNil(tightestSource([], now: now, staleAfter: 15))
+    }
+
+    func testOldNumbersNeverPushFreshOnesAside() {
+        func at(_ s: SourceSnapshot, _ minutesAgo: Double) -> SourceSnapshot {
+            SourceSnapshot(source: s.source, windows: s.windows, fetchedAt: now - minutesAgo * 60, plan: s.plan,
+                           resetCredits: s.resetCredits, extras: s.extras)
+        }
+        let fresh = at(claude, 1), old = at(codex(session: 95), 6 * 24 * 60)
+        XCTAssertEqual(tightestSource([fresh, old], now: now, staleAfter: 15)?.source.id, claudeDesktopSource)
+        XCTAssertEqual(tightestSource([old, fresh], now: now, staleAfter: 15)?.source.id, claudeDesktopSource)
+        // The card's own limit: 15 minutes is not old yet
+        XCTAssertEqual(tightestSource([fresh, at(old, 15)], now: now, staleAfter: 15)?.source.id, codexSource)
+        // Everything old: the tightest, as before
+        XCTAssertEqual(tightestSource([at(claude, 60), old], now: now, staleAfter: 15)?.source.id, codexSource)
     }
 
     func testAWeekOnlyCountsOnceCritical() {
         // 77% week against a busier session: the session wins
         let hot = claudeSnapshot(limits: claudeLimits(session: 61, weekly: 42), now: now)
-        XCTAssertEqual(tightestSource([hot, codex(session: 12, weekly: 77)], now: now)?.source.id, claudeDesktopSource)
+        XCTAssertEqual(tightestSource([hot, codex(session: 12, weekly: 77)], now: now, staleAfter: 15)?.source.id, claudeDesktopSource)
         XCTAssertEqual(pressure(codex(session: 12, weekly: 77), now: now), 12)
         // From the weekly notification threshold on, the week takes over
-        XCTAssertEqual(tightestSource([hot, codex(session: 12, weekly: 90)], now: now)?.source.id, codexSource)
+        XCTAssertEqual(tightestSource([hot, codex(session: 12, weekly: 90)], now: now, staleAfter: 15)?.source.id, codexSource)
         XCTAssertEqual(pressure(codex(session: 12, weekly: 92), now: now), 92)
     }
 
@@ -91,7 +105,7 @@ final class SourceCardsTests: XCTestCase {
         let reset = codex(session: 95, sessionReset: "2026-10-07T11:00:00Z")
         XCTAssertEqual(f.sourceSessionPct(reset), 0)
         XCTAssertEqual(pressure(reset, now: now), 0)
-        XCTAssertEqual(tightestSource([claude, reset], now: now)?.source.id, claudeDesktopSource)
+        XCTAssertEqual(tightestSource([claude, reset], now: now, staleAfter: 15)?.source.id, claudeDesktopSource)
     }
 
     func testMenubarTitleNeverNamesTheSource() {

@@ -47,7 +47,7 @@ struct Tokens {
     /// --stress-tint over the card (small widget)
     func tinted(_ pct: Int?) -> Color {
         guard let pct, fullColor else { return cardBg }
-        return Self.rgb(mixRGB(stressColor(pct), dark ? widgetCardDark : widgetCardLight, stressTint))
+        return Self.rgb(mixRGB(stressColor(pct), dark ? widgetCardDark : widgetCardLight, stressTint(dark: dark)))
     }
 }
 
@@ -194,12 +194,12 @@ struct Content: View {
                     refresh
                 }
                 HStack(spacing: Size.space10) {
-                    Ring(pct: v.pct, size: 68, stroke: 7, tint: stressTint, tokens: tokens) {
+                    Ring(pct: v.pct, size: 68, stroke: 7, tint: stressTint(dark: tokens.dark), tokens: tokens) {
                         VStack(spacing: 0) {
                             Text(v.face).font(.system(size: Size.face))
                             Text("\(v.pct ?? 0)%")
                                 .font(.system(size: (v.pct ?? 0) >= 100 ? Size.title : Size.valueLg, weight: .semibold).monospacedDigit())
-                                .foregroundColor(tokens.readable(v.pct ?? 0, tint: stressTint))
+                                .foregroundColor(tokens.readable(v.pct ?? 0, tint: stressTint(dark: tokens.dark)))
                                 .rolling(v.pct ?? 0)
                         }
                     }

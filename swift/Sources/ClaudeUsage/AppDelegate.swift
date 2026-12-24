@@ -7,10 +7,10 @@ import WebKit
 /// the usage fetch through a hidden WKWebView (fase 2, Fetching.swift),
 /// notifications and history (fase 3, Notifying.swift) and in-app updates
 /// (fase 4, Updater.swift).
-final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
     static let popoverWidth: CGFloat = 360
     static let popoverMinHeight: CGFloat = 160   // the main view reports its height: one card per source (taak 55f)
-    static let popoverMaxHeight: CGFloat = 800   // settings with source rows (~744, taak 59); fits a 13" screen
+    static let popoverMaxHeight: CGFloat = 860   // settings with source rows (~744, taak 59); fits a 13" screen
 
     let isDev = Bundle.main.bundleIdentifier?.hasSuffix(".dev") ?? true
     lazy var paths = Paths(isDev: isDev)
@@ -60,6 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var notch: NotchController?
     var notchMomentState = NotchMoments()
 
+    /// The page in a window while there is no menu bar icon (MenubarHiding.swift, taak 83b).
+    var pageWindow: NSWindow?
+
     // Notifications (Notifying.swift)
     var notifyCenter: UNUserNotificationCenter?
     let notifyDelegate = NotificationDelegate()
@@ -90,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let info = Bundle.main.infoDictionary ?? [:]
         state.version = info["CFBundleShortVersionString"] as? String ?? "dev"
         state.build = info["CFBundleVersion"] as? String ?? ""
+        restrictLog(at: paths.log)
         log("app started (version \(state.version), language \(lang)\(isDev ? ", dev" : ""))")
 
         // No App Nap (deliberate, Jos 1-10-2026): the menu bar title must stay current
@@ -110,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         migrateMenubarIcon()
         setupStatusItem()
         setupPopover()
+        checkWidgets()
         setupNotch()
         setupFetchWebView()
         observeWidgetRefresh()
@@ -141,18 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func log(_ msg: String) {
         let line = "\(Self.logDateFormatter.string(from: Date())) \(msg)\n"
         guard let data = line.data(using: .utf8) else { return }
-        // One older generation (.1) is enough to look back a while.
-        if let size = (try? FileManager.default.attributesOfItem(atPath: paths.log.path))?[.size] as? Int,
-           size > Self.logMaxBytes {
-            let old = paths.log.appendingPathExtension("1")
-            try? FileManager.default.removeItem(at: old)
-            try? FileManager.default.moveItem(at: paths.log, to: old)
-        }
-        if let h = try? FileHandle(forWritingTo: paths.log) {
-            h.seekToEndOfFile(); h.write(data); try? h.close()
-        } else {
-            try? data.write(to: paths.log)
-        }
+        appendToLog(data, at: paths.log, maxBytes: Self.logMaxBytes)
     }
 
     /// Read once, then from memory; only updateSetting writes the file.
@@ -231,6 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func tick() {
         checkAccountSwitch()
+        checkWidgets()
         maybeCheckUpdates()
         maybeCheckServiceStatus()
         // Every source at the refresh setting, also without the desktop app
@@ -253,11 +248,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     static let pageMessages = [
         "refresh", "close", "quit", "uninstall", "setNotifications", "startUpdate",
         "setMenubarStyle", "setMenubarIcon", "setSeasonalFaces", "setAppearance", "setRefresh", "openStatusPage", "openResetsPage", "openFeedback", "resize",
-        "setDisplay", "setNotchColor", "setSourceHidden", "setBreakdownOpen", "loadTrends", "setTrendsView",
+        "setDisplay", "setNotchColor", "setShowMenubar", "setSourceHidden", "setBreakdownOpen", "loadTrends", "setTrendsView",
     ]
 
     /// The numbers are on screen: in the popover or in the open notch.
-    var isShowingPage: Bool { popover?.isShown == true || notch?.isOpen == true }
+    var isShowingPage: Bool { popover?.isShown == true || pageWindow != nil || notch?.isOpen == true }
 
     func setupPopover() {
         popover = NSPopover()
@@ -286,6 +281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             popover.performClose(sender)
         } else if let button = statusItem.button {
             notch?.close(animated: false)
+            pageWindow?.close()   // the page is in one place at a time
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             pageOpens { self.pushData(animated: true) }
         }
@@ -296,6 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func pageOpens(show: () -> Void) {
         lang = languageFrom(Locale.preferredLanguages, defaultLang: strings.defaultLang)
         checkAccountSwitch()
+        checkWidgets()
         maybeCheckUpdates()
         maybeFetchCodex()
         maybeFetchClaudeCode()
@@ -361,7 +358,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func setPopoverHeight(_ height: CGFloat) {
         let h = max(Self.popoverMinHeight, min(Self.popoverMaxHeight, height.rounded(.towardZero)))
-        if popover.contentSize.height != h {
+        if let w = pageWindow {
+            resizeWindow(w, height: h)
+        } else if popover.contentSize.height != h {
             popover.contentSize = NSSize(width: Self.popoverWidth, height: h)
         }
     }
@@ -372,6 +371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         case "dark": popover.appearance = NSAppearance(named: .darkAqua)
         default: popover.appearance = nil
         }
+        pageWindow?.appearance = popover.appearance
     }
 
     // MARK: - Messages from dashboard.html
@@ -383,7 +383,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             startFetch()
             maybeCheckUpdates(manual: true)
         case "close":
-            popover.performClose(nil)
+            if let w = pageWindow { w.close() } else { popover.performClose(nil) }
         case "quit":
             NSApp.terminate(nil)
         case "uninstall":
@@ -419,6 +419,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             updateSetting("display", display)
             applyDisplay()   // the new place shows at once, the old one goes when it closes
             pushData()
+        case "setShowMenubar":
+            guard let show = (body as? Bool) ?? (body as? NSNumber)?.boolValue else { return }
+            setShowMenubar(show)
         case "setNotchColor":
             guard let color = body as? String, notchColors.contains(color) else { return }
             updateSetting("notch_color", color)

@@ -44,6 +44,47 @@ final class StressRampParityTests: XCTestCase {
         }
     }
 
+    /// A token's value in the light `:root` and in the dark one (the light value when dark has none).
+    private func values(_ name: String, _ pattern: String) throws -> (light: String, dark: String) {
+        let s = Self.dashboard
+        let split = try XCTUnwrap(s.range(of: "@media (prefers-color-scheme: dark)"))
+        let re = try NSRegularExpression(pattern: "\\Q\(name)\\E:\\s*\(pattern)")
+        func first(_ part: Substring) -> String? {
+            let t = String(part)
+            return re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)).map { String(t[Range($0.range(at: 1), in: t)!]) }
+        }
+        let light = try XCTUnwrap(first(s[..<split.lowerBound]), name)
+        return (light, first(s[split.lowerBound...].prefix(1500)) ?? light)
+    }
+
+    /// Every text colour on every tint it can sit on, read from the page's own tokens (taak 96).
+    func testTextOnTintedCards() throws {
+        func rgb(_ hex: String) -> RGB { let v = Int(hex, radix: 16)!; return ((v >> 16) & 255, (v >> 8) & 255, v & 255) }
+        let hex = "#([0-9A-Fa-f]{6})", pct = "([0-9.]+)%"
+        let card = try values("--card-bg", hex), muted = try values("--muted", hex), text = try values("--text", hex)
+        let tint = try values("--stress-tint", pct)
+        XCTAssertEqual(Double(tint.light)! / 100, stressTint(dark: false))
+        XCTAssertEqual(Double(tint.dark)! / 100, stressTint(dark: true))
+        XCTAssertNotEqual(card.light, card.dark)
+        let tints = [Double(try values("--notch-tint", pct).light)! / 100, Double(try values("--notch-tint-hover", pct).light)! / 100]
+        for p in 0...100 {
+            let c = stressColor(p)
+            for (bg, t, colours) in [(card.light, tint.light, [muted.light, text.light]), (card.dark, tint.dark, [muted.dark, text.dark])] {
+                let on = mixRGB(c, rgb(bg), Double(t)! / 100)
+                for f in colours { XCTAssertGreaterThanOrEqual(contrastRatio(rgb(f), on), 4.5, "\(f) on \(bg) at \(p)%") }
+            }
+            // The notch: the number in its own colour too
+            for t in tints {
+                let on = mixRGB(c, NotchToken.bg, t)
+                for f in [c, NotchToken.text, NotchToken.muted] {
+                    XCTAssertGreaterThanOrEqual(contrastRatio(f, on), 4.5, "\(f) in the notch, tint \(t) at \(p)%")
+                }
+            }
+        }
+        // Mono: white, on a white tint
+        for t in tints { XCTAssertGreaterThanOrEqual(contrastRatio(NotchToken.muted, mixRGB(NotchToken.text, NotchToken.bg, t)), 4.5, "mono \(t)") }
+    }
+
     func testAnchorsAndNoOlive() {
         XCTAssertTrue(stressColor(0) == stressStops[0])
         XCTAssertTrue(stressColor(50) == stressStops[1])

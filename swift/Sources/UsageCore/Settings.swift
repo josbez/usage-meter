@@ -102,6 +102,7 @@ public let defaultSettings: JSONObject = [
     "notifications": true, "update_check": true, "menubar_style": "full", "appearance": "system",
     "refresh_minutes": 5, "menubar_icon": "ring", "seasonal_faces": true,
     "hidden_sources": [String](), "display": "menubar", "notch_color": "stress",
+    "show_menubar": true,
 ]
 
 /// Menu bar icon (taak 49): the face emoji, or a ring that fills with the session.
@@ -155,6 +156,11 @@ public func sourceCheckInterval(_ settings: JSONObject) -> TimeInterval {
 /// never sooner than the 15 minutes it always was.
 public func staleAfterMinutes(refresh: Int) -> Int { max(15, 3 * refresh) }
 
+/// Old numbers, shown grey with "Updated …". Without a time nothing says they are old.
+public func isStale(_ fetchedAt: Date?, now: Date, after minutes: Int) -> Bool {
+    fetchedAt.map { now.timeIntervalSince($0) / 60 > Double(minutes) } ?? false
+}
+
 /// core.load_settings(): defaults, overlaid with known stored keys; invalid
 /// style/appearance values fall back to the default.
 public func normalizeSettings(_ stored: Any?) -> JSONObject {
@@ -173,6 +179,7 @@ public func normalizeSettings(_ stored: Any?) -> JSONObject {
     }
     if !displayChoices.contains(settings["display"] as? String ?? "") { settings["display"] = defaultSettings["display"] }
     if !notchColors.contains(settings["notch_color"] as? String ?? "") { settings["notch_color"] = defaultSettings["notch_color"] }
+    if !isJSONBool(settings["show_menubar"]) { settings["show_menubar"] = defaultSettings["show_menubar"] }
     if !isJSONBool(settings["seasonal_faces"]) { settings["seasonal_faces"] = defaultSettings["seasonal_faces"] }
     if jsonInt(settings["refresh_minutes"]).map({ !refreshChoices.contains($0) }) ?? true {
         settings["refresh_minutes"] = defaultSettings["refresh_minutes"]
