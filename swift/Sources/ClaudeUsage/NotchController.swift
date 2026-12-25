@@ -27,7 +27,7 @@ struct NotchDrawing {
     }
     private var left: NSAttributedString {
         // The ring keeps its own source's colour while another source has its moment
-        let own = NSColor(content.tone.rgb(mono: mono))
+        let own = NSColor(content.tone.closedRGB(mono: mono))
         let s = NSMutableAttributedString(attributedString: text(devMark + content.main, .semibold, own))
         s.append(text(content.week, .regular, NSColor(NotchToken.muted)))
         return s
@@ -69,7 +69,7 @@ struct NotchDrawing {
     }
 
     private func drawRing(_ rect: NSRect) {
-        let c = NSColor(content.tone.rgb(mono: mono)), width = CGFloat(NotchToken.ringStroke)
+        let c = NSColor(content.tone.closedRGB(mono: mono)), width = CGFloat(NotchToken.ringStroke)
         let center = NSPoint(x: rect.midX, y: rect.midY), radius = (rect.width - width) / 2 - 0.5
         let track = NSBezierPath()
         track.appendArc(withCenter: center, radius: radius, startAngle: 0, endAngle: 360)
@@ -200,6 +200,9 @@ final class NotchRootView: NSView {
 final class NotchController: NSObject {
     private unowned let app: AppDelegate
     private let panel: NotchPanel
+    /// Invisible, on every space except a full-screen one: tells the two apart (`isFullScreen`).
+    private let spaceMarker = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
+                                      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     private let root = NotchRootView(frame: .zero)
     private let web: NotchWebView
     private var geometry: NotchGeometry
@@ -212,6 +215,7 @@ final class NotchController: NSObject {
     private var queue: [NotchMoment] = []
     private var clickMonitor: Any?
     private var hiddenForFullScreen = false
+    private var removed = false
     /// The shape now and where it goes: width, and what hangs below the menu bar. The
     /// radius follows from the height. Each move starts where the shape is.
     private var width = SpringValue(0), below = SpringValue(0)
@@ -252,6 +256,16 @@ final class NotchController: NSObject {
         // Dev build: `-notchCapture YES` keeps it visible, to look at it in a screenshot.
         panel.sharingType = app.isDev && UserDefaults.standard.bool(forKey: "notchCapture") ? .readOnly : .none
 
+        spaceMarker.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        spaceMarker.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
+        spaceMarker.alphaValue = 0
+        spaceMarker.hasShadow = false
+        spaceMarker.ignoresMouseEvents = true
+        spaceMarker.hidesOnDeactivate = false
+        spaceMarker.isReleasedWhenClosed = false
+        spaceMarker.setAccessibilityElement(false)
+        placeMarker()
+
         web.appearance = NSAppearance(named: .darkAqua)
         web.navigationDelegate = self
         web.alphaValue = 0
@@ -273,10 +287,18 @@ final class NotchController: NSObject {
             self.close()
         }
         apply(animated: false)
-        updateFullScreen()
+        // The marker needs a moment to appear in the window list
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.updateFullScreen() }
+    }
+
+    private func placeMarker() {
+        spaceMarker.setFrameOrigin(NSPoint(x: geometry.screen.midX, y: geometry.screen.midY))
+        spaceMarker.orderFrontRegardless()
     }
 
     func remove() {
+        removed = true
+        spaceMarker.orderOut(nil)
         [hoverTimer, momentTimer].forEach { $0?.invalidate() }
         stopTicker()
         if let m = clickMonitor { NSEvent.removeMonitor(m) }
@@ -300,10 +322,13 @@ final class NotchController: NSObject {
         geometry = g
         root.geometry = g
         root.strip.geometry = g
-        isOpen = false
-        stays = false
-        apply(animated: false)
+        placeMarker()
         pushPage()
+        if isOpen {
+            close(animated: false)   // a real close: the keyboard goes back, the page starts over
+        } else {
+            apply(animated: false)
+        }
     }
 
     func evaluate(_ js: String) { web.evaluateJavaScript(js) }
@@ -567,17 +592,19 @@ final class NotchController: NSObject {
     // MARK: Full screen
 
     func updateFullScreen() {
+        guard !removed else { return }
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
         let windows = list.compactMap { w -> ScreenWindow? in
             guard let layer = (w[kCGWindowLayer as String] as? NSNumber)?.intValue,
                   let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return nil }
             return ScreenWindow(layer: layer, bounds: r)
         }
+        let marker = list.contains { ($0[kCGWindowNumber as String] as? NSNumber)?.intValue == spaceMarker.windowNumber }
         // CGWindowList counts from the top left of the first screen
         let top = NSScreen.screens.first?.frame.maxY ?? geometry.screen.maxY
         let s = geometry.screen
         let full = isFullScreen(windows, screen: CGRect(x: s.minX, y: top - s.maxY, width: s.width, height: s.height),
-                                menuBarHeight: geometry.notch.height, desktopLevel: Int(CGWindowLevelForKey(.desktopIconWindow)))
+                                menuBarHeight: geometry.notch.height, markerVisible: marker)
         if full != hiddenForFullScreen { app.log("notch: full screen \(full ? "on, hidden" : "off")") }
         hiddenForFullScreen = full
         if full {
@@ -646,7 +673,12 @@ extension AppDelegate {
             if !popover.isShown { statusItem.isVisible = false }
         } else {
             // Always set: macOS remembers a hidden item across starts
-            if !statusItem.isVisible { statusItem.isVisible = true }
+            let hide = iconHidden
+            if hide != !statusItem.isVisible, !(hide && popover.isShown) {
+                statusItem.isVisible = !hide
+                log("menu bar icon \(hide ? "hidden" : "shown")")
+            }
+            state.menubarHidden = hide && pageWindow != nil
             if let n = notch, !n.isOpen || g == nil {
                 n.remove()
                 notch = nil

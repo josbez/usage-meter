@@ -40,7 +40,7 @@
     --stress-low: #34C759;     /* 0% */
     --stress-mid: #FF9500;     /* 50% */
     --stress-high: #FF3B30;    /* 100% */
-    --stress-tint: 14%;        /* session card: stress colour over card-bg */
+    --stress-tint: 14%;        /* session card: stress colour over card-bg; less in dark */
     --stress-track: 30%;       /* donut track: stress colour over card-bg */
 
     /* -- Shadow -- */
@@ -130,6 +130,8 @@
     --notch-text: #F2F2F2;
     --notch-muted: #ABABB0;      /* 9:1 on black */
     --notch-track: #2C2C2E;      /* empty bar on a tinted card */
+    --notch-tint: 14%;           /* card and row: stress colour over notch-bg */
+    --notch-tint-hover: 24%;     /* more, and the number drops below 4.5:1 on its own tint */
     --notch-radius-closed: 12px;
     --notch-radius-open: 22px;
     --notch-pad-outer: 11px;     /* closed: screen side of a wing */
@@ -176,7 +178,8 @@
       --bg: #1C1C1E;
       --card-bg: #2C2C2E;
       --text: #F2F2F2;
-      --muted: #ABABB0;          /* ≥4.5:1 incl. orange-tinted session card */
+      --muted: #ABABB0;          /* ≥4.6:1 on card, page and every tinted session card */
+      --stress-tint: 10%;        /* more, and --muted drops below 4.5:1 on yellow-green */
       --track: #3A3A3C;
       --accent-blue: #6B93F5;
       --accent-blue-soft: #485A88;
@@ -350,6 +353,13 @@
   }
   .update-btn:disabled { opacity: var(--opacity-busy); cursor: default; }
   .update-btn[hidden] { display: none; }
+
+  .hidden-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--space-8);
+    padding: var(--space-8) var(--space-12); background: var(--card-bg); border-radius: var(--radius-card);
+    font-size: var(--text-secondary);
+  }
+  .hidden-banner[hidden], body.notch .hidden-banner { display: none; }
 
   /* Quiet text buttons under the settings card: uninstall left, quit right */
   .settings-actions {
@@ -725,11 +735,11 @@
   .n-card, .n-row {
     --n-color: var(--notch-text);
     display: grid; width: 100%; border: 0; text-align: left; font: inherit; color: inherit;
-    background: color-mix(in srgb, var(--n-color) var(--stress-tint), var(--notch-bg));
+    background: color-mix(in srgb, var(--n-color) var(--notch-tint), var(--notch-bg));
   }
   .n-card:focus-visible, .n-row:focus-visible { outline: var(--size-focus-ring) solid var(--accent-text); outline-offset: var(--space-1); }
   button.n-card:enabled, button.n-row:enabled { cursor: pointer; transition: background var(--dur-fast); }
-  button.n-card:enabled:hover, button.n-row:enabled:hover { background: color-mix(in srgb, var(--n-color) calc(2 * var(--stress-tint)), var(--notch-bg)); }
+  button.n-card:enabled:hover, button.n-row:enabled:hover { background: color-mix(in srgb, var(--n-color) var(--notch-tint-hover), var(--notch-bg)); }
   .n-name .chevron-wrap { margin-left: var(--space-2); color: var(--notch-muted); vertical-align: -1px; }   /* optical */
   .n-card { gap: var(--space-12); padding: var(--space-14); border-radius: var(--notch-radius-card); }
   .n-top { display: flex; align-items: center; gap: var(--space-12); }
@@ -739,6 +749,10 @@
   .n-info { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
   .n-name { font-size: var(--text-secondary); font-weight: var(--weight-semibold); }
   .n-plan { font-weight: var(--weight-regular); color: var(--notch-muted); }
+  .n-resets { border: 0; background: none; padding: 0; font: inherit; font-weight: var(--weight-semibold); color: var(--n-color); }
+  button.n-resets { cursor: pointer; text-decoration: underline; text-underline-offset: var(--space-2); }
+  button.n-resets:hover { text-decoration-thickness: var(--underline-strong); }
+  button.n-resets:focus-visible { outline: var(--size-focus-ring) solid var(--accent-text); outline-offset: var(--space-1); border-radius: var(--radius-bar); }
   .n-value { font-size: var(--notch-text-value); font-weight: var(--weight-bold); line-height: 1; color: var(--n-color); font-variant-numeric: tabular-nums; }
   .n-sub { font-size: var(--text-secondary); color: var(--notch-muted); font-variant-numeric: tabular-nums; }
   .n-week { display: grid; gap: var(--space-6); }
@@ -834,6 +848,12 @@
 
 <div class="container">
 
+  <!-- Only in the window that replaces the popover while the menu bar icon is hidden (taak 83b) -->
+  <div class="hidden-banner" id="menubarBanner" role="status" hidden>
+    <span data-i18n="menubar_hidden">Het menubalk-icoon is verborgen.</span>
+    <button class="update-btn" onclick="onShowMenubar(true)" data-i18n="menubar_show_again">Toon weer</button>
+  </div>
+
   <!-- Header -->
   <div class="header">
     <button class="icon-btn" id="backBtn" hidden data-i18n-title="btn_back" title="Terug naar overzicht" onclick="goBack()">
@@ -892,6 +912,14 @@
             <button role="radio" data-display="menubar" onclick="onNotchSetting('display', 'menubar')" data-i18n="display_menubar">Menubalk</button>
             <button role="radio" data-display="notch" onclick="onNotchSetting('display', 'notch')" data-i18n="display_notch">Notch</button>
           </div>
+        </div>
+        <!-- Only in a build with the widget; off only while one is placed (taak 83b) -->
+        <div class="setting-row" id="showMenubarRow" hidden>
+          <div class="setting-text">
+            <div class="setting-title" id="showMenubarTitle" data-i18n="set_show_menubar">Toon in menubalk</div>
+            <div class="setting-sub wrap" id="showMenubarNote"></div>
+          </div>
+          <button class="switch" id="showMenubarSwitch" role="switch" aria-labelledby="showMenubarTitle" aria-describedby="showMenubarNote" aria-checked="true" onclick="onShowMenubar(this.getAttribute('aria-checked') !== 'true')"></button>
         </div>
         <div class="setting-row" id="notchColorRow" hidden>
           <div class="setting-text">
@@ -983,7 +1011,7 @@
             <div class="setting-title"><span data-i18n="set_version">Versie</span> <span class="version-chip" id="versionText"></span></div>
           </div>
           <div class="version-status">
-            <div class="setting-sub" id="updateText" data-i18n="up_to_date">Up-to-date</div>
+            <div class="setting-sub" id="updateText" data-i18n="up_to_date">Nieuwste versie</div>
             <button class="update-btn" id="updateBtn" hidden onclick="onStartUpdate()"></button>
           </div>
         </div>
@@ -1166,7 +1194,7 @@ function colorForPct(pct) {
 }
 
 // ---- WCAG text contrast for the stress-coloured percentage ----
-// The session card is tinted with the stress colour (14% over the card), so
+// The session card is tinted with the stress colour (--stress-tint over the card), so
 // the same colour as text fails 4.5:1. Darken it (light theme) or lighten it
 // (dark theme) in small steps until it passes; the hue stays recognisable.
 
@@ -1221,9 +1249,12 @@ function render(d, zeroGeometry) {
   // when something is wrong, and how old the numbers are with one source.
   const multi = (d.sources || []).length > 1;
   const short = problem === 'disconnected' ? T('status_not_logged_in') : statusText;
-  const footerStatus = problem ? (multi ? T('source_claude') + ': ' : '') + short : '';
+  // After "Claude: " the reason goes on in lowercase
+  // One card without numbers says it already, with what to do
+  const said = !multi && (d.sources || []).some(s => !has(s.session_pct) && !has(s.weekly_pct));
+  const footerStatus = problem && !said ? (multi ? T('source_claude') + ': ' + uncapitalize(short) : short) : '';
   document.getElementById('footerStatus').textContent = footerStatus;
-  document.getElementById('footerStatus').title = problem ? statusText : '';
+  document.getElementById('footerStatus').title = footerStatus ? statusText : '';
   // With a problem the status already says how old the numbers are
   const updated = !multi && !problem && d.last_updated ? T('updated', { when: d.last_updated }) : '';
   document.getElementById('lastUpdated').textContent = updated;
@@ -1242,6 +1273,7 @@ function render(d, zeroGeometry) {
   renderMenubarStyle(d.menubar_style || 'full', d.menubar_previews || {});
   renderAppearance(d.appearance || 'system');
   renderNotchSettings(d.notch);
+  renderShowMenubar(d.show_menubar, d.menubar_hidden);
   renderRefreshChoice(d.refresh_minutes || 5);
   renderMenubarIcon(d.menubar_icon || 'ring');
   renderSeason(d.season_theme, d.seasonal_faces !== false);
@@ -1279,6 +1311,7 @@ function badgeFor(id) {
 // while the sources stay the same, so the ring and bar can animate.
 // Reasons are also used mid-sentence, so they start lowercase
 const capitalize = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+const uncapitalize = t => t ? t.charAt(0).toLowerCase() + t.slice(1) : t;
 
 function renderSources(list, zeroGeometry, problemText) {
   const box = document.getElementById('sourceCards');
@@ -2043,6 +2076,25 @@ function renderNotchSettings(n) {
     b.setAttribute('aria-checked', b.dataset.color === _notch.color ? 'true' : 'false'));
 }
 
+// ---- Hide the menu bar icon (taak 83b) ----
+let _showMenubar = null;
+function renderShowMenubar(s, hidden) {
+  _showMenubar = s || { available: false };
+  document.getElementById('menubarBanner').hidden = !hidden;
+  document.getElementById('showMenubarRow').hidden = !_showMenubar.available || _notch.display === 'notch';
+  document.getElementById('showMenubarNote').textContent = _showMenubar.note || '';
+  const sw = document.getElementById('showMenubarSwitch');
+  sw.setAttribute('aria-checked', _showMenubar.on ? 'true' : 'false');
+  sw.disabled = !_showMenubar.enabled;
+}
+
+function onShowMenubar(show) {
+  document.getElementById('showMenubarSwitch').setAttribute('aria-checked', show ? 'true' : 'false');  // optimistic; the app pushes saved state back
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.setShowMenubar) {
+    window.webkit.messageHandlers.setShowMenubar.postMessage(show);
+  }
+}
+
 function onNotchSetting(key, value) {
   renderNotchSettings(Object.assign({}, _notch, { [key]: value }));  // optimistic; the app pushes saved state back
   reportHeight();
@@ -2142,8 +2194,23 @@ function notchParts(s) {
     plan: [s.plan, s.updated].filter(Boolean).join(' · '),
   };
 }
+// Free resets take the plan's place, as on the popover's cards. In the overview the whole
+// card is the button, so there it is text; on the source's screen Claude's open claude.ai.
+function notchResets(s, link) {
+  if (!s.resets) return null;
+  const e = notchNode(link && s.resets.link ? 'button' : 'span', 'n-resets', s.resets.text);
+  e.title = s.resets.tip || '';
+  if (e.tagName === 'BUTTON') { e.type = 'button'; e.onclick = onOpenResets; }
+  return e;
+}
+function notchPlan(s, plan, link) {
+  const r = notchResets(s, link);
+  if (!r) return plan ? [plan] : [];
+  return link && plan ? [plan + ' · ', r] : s.updated ? [r, ' · ' + s.updated] : [r];
+}
 function notchCard(s, tag) {
   const { pct, main, value, plan } = notchParts(s);
+  const own = notchPlan(s, plan, tag === 'div');
   const card = notchNode(tag, 'n-card');
   card.style.setProperty('--n-color', notchTone(s, pct));
   const ring = notchNode('span');
@@ -2152,8 +2219,8 @@ function notchCard(s, tag) {
     + (f > 0 ? `<circle class="n-ring-fill" cx="26" cy="26" r="21" fill="none" stroke-width="7" stroke-linecap="${f < 1 ? 'round' : 'butt'}"
          stroke-dasharray="${(f * c).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 26 26)"/>` : '') + '</svg>';
   card.append(notchNode('span', 'n-top', ring.firstChild,
-    notchNode('span', 'n-info', tag === 'div' ? (plan ? notchNode('span', 'n-name n-plan', plan) : null)   // the header names it
-      : notchNode('span', 'n-name', s.name, plan ? notchNode('span', 'n-plan', ' · ' + plan) : null), value, notchNode('span', 'n-sub', main))));
+    notchNode('span', 'n-info', tag === 'div' ? (own.length ? notchNode('span', 'n-name n-plan', ...own) : null)   // the header names it
+      : notchNode('span', 'n-name', s.name, own.length ? notchNode('span', 'n-plan', ' · ', ...own) : null), value, notchNode('span', 'n-sub', main))));
   if (has(s.weekly_pct)) {
     const b = notchBar(s.weekly_pct, s.week_elapsed);
     // The week has its own load: its fill follows the week's %, not the session's
@@ -2173,9 +2240,10 @@ function notchRow(s, tag) {
     row.append(notchNode('span', 'n-name', s.name), notchNode('span', 'n-sub', s.note));
     return row;
   }
+  const own = notchPlan(s, plan, false);
   const sub = main + (has(s.weekly_pct) ? ' · ' + T('notch_week_plain', { pct: s.weekly_pct }) : '');
   const line = notchNode('span', 'n-sub', sub); line.title = sub;
-  row.append(notchNode('span', 'n-name', s.name, notchNode('span', 'n-plan', plan || '\u00a0')), value, notchNode('span', '', notchBar(pct), line));
+  row.append(notchNode('span', 'n-name', s.name, notchNode('span', 'n-plan', ...(own.length ? own : ['\u00a0']))), value, notchNode('span', '', notchBar(pct), line));
   const x = notchExtra(s);
   if (x) row.append(x);
   return row;

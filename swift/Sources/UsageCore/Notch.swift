@@ -13,6 +13,8 @@ public enum NotchToken {
     public static let bg: RGB = (0, 0, 0)
     public static let text: RGB = (242, 242, 242)      // --notch-text
     public static let muted: RGB = (171, 171, 176)     // --notch-muted
+    /// Below this session % the closed notch has no colour (taak 90).
+    public static let calmBelow = 50
     public static let radiusClosed = 12.0
     public static let radiusOpen = 22.0
     public static let padOuter = 11.0
@@ -209,20 +211,22 @@ public struct ScreenWindow: Equatable {
 
 /// Whether a full-screen app covers this screen. There is no public API. A full-screen
 /// window has exactly the frame of a zoomed one (measured on macOS 27: both start below
-/// the menu bar), so size alone can't tell. What differs: a full-screen space has no
-/// windows at desktop level (icons, Dock area). `desktopLevel` = kCGDesktopIconWindowLevel.
-public func isFullScreen(_ windows: [ScreenWindow], screen: CGRect, menuBarHeight: CGFloat, desktopLevel: Int) -> Bool {
+/// the menu bar), so size alone can't tell. What differs: a window of our own that may not
+/// join full-screen spaces (`.fullScreenNone`) is on screen everywhere else.
+/// `markerVisible`: whether that window is on screen. Finder's desktop window is no use:
+/// it is gone too with desktop icons off or while Finder restarts.
+public func isFullScreen(_ windows: [ScreenWindow], screen: CGRect, menuBarHeight: CGFloat, markerVisible: Bool) -> Bool {
+    guard !markerVisible else { return false }
     let covering = windows.contains {
         $0.layer == 0 && $0.bounds.minX <= screen.minX + 1 && $0.bounds.maxX >= screen.maxX - 1
             && $0.bounds.maxY >= screen.maxY - 1 && $0.bounds.minY <= screen.minY + menuBarHeight + 2
     }
-    // Split View: two windows side by side, neither covers the screen; the desktop is gone there too.
+    // Split View: two windows side by side, neither covers the screen; it is a full-screen space too.
     let split = windows.filter {
         $0.layer == 0 && $0.bounds.intersects(screen) && $0.bounds.maxY >= screen.maxY - 1
             && $0.bounds.minY <= screen.minY + menuBarHeight + 2
     }.reduce(0) { $0 + $1.bounds.intersection(screen).width } >= screen.width - 40
-    let desktop = windows.contains { $0.layer >= desktopLevel && $0.layer < 0 && $0.bounds.intersects(screen) }
-    return (covering || split) && !desktop
+    return covering || split
 }
 
 // MARK: - What the closed notch shows
@@ -241,6 +245,13 @@ public enum NotchTone: Equatable {
         case .extra: return mono ? NotchToken.text : stressStops[1]
         case .stress(let p): return mono ? NotchToken.text : stressColor(Double(p))
         }
+    }
+
+    /// Ring and number of the closed notch: grey while there is plenty left, the stress
+    /// colour from `NotchToken.calmBelow` on. The open notch and moments always use `rgb`.
+    public func closedRGB(mono: Bool) -> RGB {
+        if case .stress(let p) = self, !mono, p < NotchToken.calmBelow { return NotchToken.muted }
+        return rgb(mono: mono)
     }
 
     /// For the open notch (dashboard.html).
@@ -278,8 +289,7 @@ func extraUsageActive(_ s: SourceSnapshot, now: Date) -> Bool {
 
 extension UsageFormatter {
     func isStale(_ s: SourceSnapshot, settings: JSONObject) -> Bool {
-        guard let f = s.fetchedAt else { return false }
-        return now.timeIntervalSince(f) / 60 > Double(staleAfterMinutes(refresh: refreshMinutes(settings)))
+        UsageCore.isStale(s.fetchedAt, now: now, after: staleAfterMinutes(refresh: refreshMinutes(settings)))
     }
 
     public func notchTone(_ s: SourceSnapshot, settings: JSONObject) -> NotchTone {
@@ -295,7 +305,8 @@ extension UsageFormatter {
     public func notchContent(limits: JSONObject, others: [SourceSnapshot], settings: JSONObject, lang: String) -> NotchContent {
         let hidden = hiddenSources(settings)
         let available = availableSources(claude: claudeSnapshot(limits: limits, now: now), others: others, now: now, hidden: hidden)
-        guard let s = tightestSource(visibleSources(available, hidden: hidden).filter(hasLimits), now: now) else {
+        guard let s = tightestSource(visibleSources(available, hidden: hidden).filter(hasLimits), now: now,
+                                     staleAfter: staleAfterMinutes(refresh: refreshMinutes(settings))) else {
             return NotchContent(sourceId: nil, fraction: 0, face: nil, main: noDataTitle, week: "", timer: "", tone: .neutral,
                                 label: "\(strings.t("app_title", lang)), \(strings.t("source_none", lang))")
         }

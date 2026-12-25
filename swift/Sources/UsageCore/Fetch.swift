@@ -117,6 +117,23 @@ public func cedarEmberUnrecognised(_ limits: JSONObject) -> Bool {
     return grants(limits) == nil
 }
 
+/// The shape of a value we don't know, for the log: field names and types, never what
+/// is in them (ids, names). One level into lists and objects.
+public func shapeText(_ v: Any?, depth: Int = 2) -> String {
+    switch v {
+    case let d as JSONObject:
+        guard depth > 0 else { return "object" }
+        return "{" + d.keys.sorted().map { "\($0): \(shapeText(d[$0], depth: depth - 1))" }.joined(separator: ", ") + "}"
+    case let a as [Any]:
+        guard depth > 0, let first = a.first else { return "list(\(a.count))" }
+        return "list(\(a.count)) of \(shapeText(first, depth: depth - 1))"
+    case is String: return "text"
+    case is NSNumber: return "number"
+    case nil, is NSNull: return "null"
+    default: return "unknown"
+    }
+}
+
 /// core.cedar_ember_stable(): compact, stable subset for the log and history.
 public func cedarEmberStable(_ limits: JSONObject) -> JSONObject? {
     guard let list = grants(limits), let ce = limits["cedar_ember"] as? JSONObject else { return nil }

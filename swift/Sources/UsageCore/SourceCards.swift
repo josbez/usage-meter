@@ -79,10 +79,12 @@ public func pressure(_ s: SourceSnapshot, now: Date) -> Double {
 }
 
 /// The source the menu bar shows: the one under the most pressure; on a tie
-/// the first (Claude comes first).
-public func tightestSource(_ sources: [SourceSnapshot], now: Date) -> SourceSnapshot? {
+/// the first (Claude comes first). Old numbers never push fresh ones aside: a source
+/// that is stale (`staleAfter` minutes, the card's rule) only counts when every one is.
+public func tightestSource(_ sources: [SourceSnapshot], now: Date, staleAfter: Int) -> SourceSnapshot? {
+    let fresh = sources.filter { !isStale($0.fetchedAt, now: now, after: staleAfter) }
     var best: SourceSnapshot? = nil
-    for s in sources where best == nil || pressure(s, now: now) > pressure(best!, now: now) { best = s }
+    for s in fresh.isEmpty ? sources : fresh where best == nil || pressure(s, now: now) > pressure(best!, now: now) { best = s }
     return best
 }
 
@@ -188,7 +190,7 @@ extension UsageFormatter {
         if isPayPerUse(s) { card["note"] = strings.t("card_no_limits", lang) }
 
         // Old numbers say so on the card (a session file can be hours old).
-        if !isPayPerUse(s), let f = s.fetchedAt, now.timeIntervalSince(f) / 60 > Double(staleAfterMinutes(refresh: refreshMinutes(settings))) {
+        if !isPayPerUse(s), let f = s.fetchedAt, isStale(s, settings: settings) {
             card["updated"] = strings.t("card_updated", lang, ["when": ageText(f, lang)])
         } else {
             card["updated"] = NSNull()
@@ -237,7 +239,8 @@ extension UsageFormatter {
                                          hidden: hiddenSources(settings))
         if !available.contains(where: hasLimits) { return (noDataTitle, 0) }
         if usesSourceTitle(available),
-           let s = tightestSource(visibleSources(available, hidden: hiddenSources(settings)).filter(hasLimits), now: now) {
+           let s = tightestSource(visibleSources(available, hidden: hiddenSources(settings)).filter(hasLimits), now: now,
+                                staleAfter: staleAfterMinutes(refresh: refreshMinutes(settings))) {
             return (sourceTitle(s, style: style, lang: lang, theme: theme), sourceSessionPct(s))
         }
         return (titleFromLimits(limits, style: style, lang: lang, theme: theme), sessionPct(limits))

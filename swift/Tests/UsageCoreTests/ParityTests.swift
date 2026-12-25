@@ -119,6 +119,7 @@ final class ParityTests: FixtureCase {
             got["hidden_sources"] = nil   // added after the Python app (SourceCardsTests)
             got["display"] = nil          // added after the Python app (NotchTests)
             got["notch_color"] = nil
+            got["show_menubar"] = nil     // added after the Python app (MenubarIconHidingTests)
             assertSame(got, c["out"], "\(c)")
         }
     }

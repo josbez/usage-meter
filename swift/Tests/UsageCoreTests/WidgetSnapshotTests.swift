@@ -223,7 +223,7 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertTrue(stressColor(100) == (255, 59, 48))
         for pct in stride(from: 0, through: 100, by: 5) {
             for dark in [false, true] {
-                for tint in [0, stressTint] {
+                for tint in [0, stressTint(dark: dark)] {
                     let bg = mixRGB(stressColor(pct), dark ? widgetCardDark : widgetCardLight, tint)
                     XCTAssertGreaterThanOrEqual(contrastRatio(readableStressColor(pct, dark: dark, tint: tint), bg), 4.5)
                 }

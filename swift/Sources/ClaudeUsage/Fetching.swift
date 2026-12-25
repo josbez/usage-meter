@@ -311,7 +311,7 @@ extension AppDelegate {
         if cedarEmberUnrecognised(limits) {
             key = "\(account)|cedar_ember_shape"
             digestSource = limits["cedar_ember"]!
-            line = "cedar_ember: unknown shape: \(String(pyStr(limits["cedar_ember"]).prefix(300)))"
+            line = "cedar_ember: unknown shape: \(shapeText(limits["cedar_ember"]))"
         } else if let stable = cedarEmberStable(limits) {
             key = "\(account)|cedar_ember"
             digestSource = stable
