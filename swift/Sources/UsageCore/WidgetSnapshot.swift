@@ -221,7 +221,7 @@ extension UsageFormatter {
     /// Every source as the widget draws it at `now` (the timeline entry's date).
     public func widgetViews(_ snap: WidgetSnapshot) -> [WidgetSourceView] {
         let lang = snap.lang
-        let theme = snap.seasonalFaces ? activeFaceTheme(now, timeZone: timeZone) : nil
+        let theme = snap.seasonalFaces ? activeFaceTheme(now, timeZone: timeZone, lang: lang) : nil
         return snap.sources.map { s in
             let isMonth = s.mainKind == "month"
             let pct = s.main.map { pyInt(currentWidgetUtilization($0)) }

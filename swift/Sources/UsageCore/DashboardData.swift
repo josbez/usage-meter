@@ -58,7 +58,7 @@ extension UsageFormatter {
 
         var previews: JSONObject = [:]
         let ring = settings["menubar_icon"] as? String == "ring"
-        let theme = faceTheme(settings)
+        let theme = faceTheme(settings, lang: lang)
         for style in menubarStyles {
             let title = statusTitle(session: sessionPct, weekly: weeklyPct,
                                     compact: sessionCompact, style: style, theme: theme)
@@ -150,7 +150,7 @@ extension UsageFormatter {
             "menubar_icon": settings["menubar_icon"] ?? "ring",
             "menubar_ring": ringData,
             // Set while a theme's window is open, also when switched off (the switch stays visible)
-            "season_theme": activeFaceTheme(now, timeZone: timeZone).map { theme -> JSONObject in
+            "season_theme": seasonTheme(lang).map { theme -> JSONObject in
                 ["id": theme.id, "faces": theme.faces.joined(separator: " ")]
             } ?? NSNull(),
             "seasonal_faces": settings["seasonal_faces"] ?? true,

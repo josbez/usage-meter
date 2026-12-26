@@ -171,7 +171,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    var formatter: UsageFormatter { UsageFormatter(strings: strings) }
+    var formatter: UsageFormatter { UsageFormatter(strings: strings, themeDate: devThemeDate) }
+
+    /// `-themeDate 2027-02-07` (dev build only): show the seasonal emoji of that day.
+    var devThemeDate: Date? {
+        guard isDev, let day = UserDefaults.standard.string(forKey: "themeDate") else { return nil }
+        return parseDate(day + "T12:00:00Z")
+    }
 
     // MARK: - Menu bar
 

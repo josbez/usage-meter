@@ -97,20 +97,63 @@ public struct NotchGeometry: Equatable {
         guard notch.width > 0 else { return nil }
     }
 
-    /// Closed: the wider wing decides, the other one mirrors it, so the middle is always the
-    /// camera. `line`: a moment's text below, which has to fit too.
-    public func closedWidth(left: CGFloat, right: CGFloat, line: CGFloat = 0) -> CGFloat {
-        min(max(notch.width + 2 * max(left, right), line), screen.width)
+    /// Closed: how far it reaches beside the camera. With room both sides are as wide as the
+    /// wider one, so the middle is the camera. macOS fills the menu bar with icons right up to
+    /// the camera, so the right side gives way (taak 105): first only as wide as the timer,
+    /// then gone, as Apple drops the trailing side of a Live Activity.
+    /// `left`, `right`: what the content needs. `room`: free points right of the camera, nil:
+    /// not known, so nothing is covered. `line`: a moment's text below, which has to fit too.
+    public func closedWings(left: CGFloat, right: CGFloat, room: CGFloat?, line: CGFloat = 0) -> NotchWings {
+        let room = room ?? 0, corner = CGFloat(NotchToken.radiusClosed), wide = max(left, right)
+        var w: NotchWings
+        if room < -notch.width {
+            w = NotchWings(left: 0, right: 0, numbers: false, timer: false)   // "«" opened: icons on the left too
+        } else if room >= wide + corner {
+            w = NotchWings(left: wide, right: wide, numbers: true, timer: right > 0)
+        } else if right > 0, room >= right + corner {
+            w = NotchWings(left: left, right: right, numbers: true, timer: true)
+        } else {
+            w = NotchWings(left: left, right: 0, numbers: true, timer: false)
+        }
+        let half = min((line - notch.width) / 2, screen.maxX - notch.maxX, notch.minX - screen.minX)
+        w.left = max(w.left, half)
+        w.right = max(w.right, half)
+        return w
+    }
+
+    /// Free points right of the camera. `item`: the frame of an own empty menu bar item, the
+    /// leftmost of all, on `itemScreen`: the bar of whichever screen is active has the same
+    /// icons, so only the distance to the right edge counts. nil: macOS doesn't show the item,
+    /// so the bar is full.
+    public func roomRight(item: CGRect?, itemScreen: CGRect?) -> CGFloat? {
+        guard let item, let itemScreen else { return nil }
+        return screen.maxX - notch.maxX - (itemScreen.maxX - item.maxX)
     }
 
     /// Open: the page's width, never narrower than closed. Grows equally to both sides.
     public func openWidth(closed: CGFloat) -> CGFloat { min(max(CGFloat(NotchToken.width), closed), screen.width) }
 
     /// `below`: what hangs under the menu bar (nothing, a moment's line, the open page).
-    public func frame(width: CGFloat, below: CGFloat = 0) -> CGRect {
+    /// `shift`: how far the middle is from the camera's.
+    public func frame(width: CGFloat, below: CGFloat = 0, shift: CGFloat = 0) -> CGRect {
         let h = min(below, screen.height - notch.height)
-        return CGRect(x: notch.midX - width / 2, y: notch.minY - h, width: width, height: notch.height + h)
+        return CGRect(x: notch.midX + shift - width / 2, y: notch.minY - h, width: width, height: notch.height + h)
     }
+}
+
+/// The closed notch beside the camera.
+public struct NotchWings: Equatable {
+    public var left: CGFloat, right: CGFloat
+    /// Whether the ring with its numbers, and the timer, have a place.
+    public let numbers: Bool, timer: Bool
+
+    public init(left: CGFloat, right: CGFloat, numbers: Bool, timer: Bool) {
+        self.left = left; self.right = right; self.numbers = numbers; self.timer = timer
+    }
+    public var shift: CGFloat { (right - left) / 2 }
+
+    /// Whether one of the sides has to get narrower: then an icon wants the place now.
+    public func givesWay(to other: NotchWings) -> Bool { other.left < left || other.right < right }
 }
 
 // MARK: - Shape and motion (taak 89, 91)
@@ -118,10 +161,12 @@ public struct NotchGeometry: Equatable {
 /// The black shape: bottom corners round, and at the top the same radius bent outwards,
 /// so the shape flows into the screen's top edge. `body`: the part below those top
 /// corners, its maxY is the top of the screen. Origin bottom left. Wider than `body` by
-/// `flare` (at rest: `radius`) on each side at the very top.
-public func notchShape(body: CGRect, radius: CGFloat, flare: CGFloat? = nil) -> CGPath {
+/// `flare` (at rest: `radius`) on each side at the very top; `flareRight` when the right
+/// side differs (0: it ends at the camera, so nothing lies over the icon beside it).
+public func notchShape(body: CGRect, radius: CGFloat, flare: CGFloat? = nil, flareRight: CGFloat? = nil) -> CGPath {
     let r = max(0, min(radius, body.height / 2, body.width / 2))
     let f = max(0, min(flare ?? radius, body.height - r))
+    let g = max(0, min(flareRight ?? f, body.height - r))
     let x0 = body.minX, x1 = body.maxX, y0 = body.minY, top = body.maxY
     let p = CGMutablePath()
     p.move(to: CGPoint(x: x0 - f, y: top))
@@ -130,8 +175,8 @@ public func notchShape(body: CGRect, radius: CGFloat, flare: CGFloat? = nil) -> 
     p.addArc(center: CGPoint(x: x0 + r, y: y0 + r), radius: r, startAngle: .pi, endAngle: 3 * .pi / 2, clockwise: false)
     p.addLine(to: CGPoint(x: x1 - r, y: y0))
     p.addArc(center: CGPoint(x: x1 - r, y: y0 + r), radius: r, startAngle: 3 * .pi / 2, endAngle: 2 * .pi, clockwise: false)
-    p.addLine(to: CGPoint(x: x1, y: top - f))
-    p.addArc(center: CGPoint(x: x1 + f, y: top - f), radius: f, startAngle: .pi, endAngle: .pi / 2, clockwise: true)
+    p.addLine(to: CGPoint(x: x1, y: top - g))
+    p.addArc(center: CGPoint(x: x1 + g, y: top - g), radius: g, startAngle: .pi, endAngle: .pi / 2, clockwise: true)
     p.closeSubpath()
     return p
 }
@@ -318,7 +363,7 @@ extension UsageFormatter {
         let emoji = settings["menubar_icon"] as? String == "emoji"
         return NotchContent(
             sourceId: s.source.id, fraction: Double(max(0, min(100, pct ?? 0))) / 100,
-            face: emoji && pct != nil ? faceIcon(pct ?? 0, theme: faceTheme(settings)) : nil,
+            face: emoji && pct != nil ? faceIcon(pct ?? 0, theme: faceTheme(settings, lang: lang)) : nil,
             main: style == "emoji" ? "" : pct.map { "\($0)%" } ?? noDataTitle,
             week: style == "full" ? weekly.map { " / \($0)%" } ?? "" : "",
             timer: style == "full" && !stale && compact != "—" ? compact : "",

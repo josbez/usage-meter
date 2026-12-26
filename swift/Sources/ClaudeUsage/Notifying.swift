@@ -130,7 +130,7 @@ extension AppDelegate {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("claudeusage-\(UUID().uuidString).png")
         do {
-            try renderStatusImage(pct: pct, theme: formatter.faceTheme(settings)).write(to: url)
+            try renderStatusImage(pct: pct, theme: formatter.faceTheme(settings, lang: lang)).write(to: url)
             return try UNNotificationAttachment(identifier: "status", url: url)
         } catch {
             log("notification image failed: \(error)")

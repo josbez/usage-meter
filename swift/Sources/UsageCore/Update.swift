@@ -57,6 +57,11 @@ public func parseRelease(_ obj: Any?) -> [String: String]? {
             "sig_url": assets[dmgAsset] != nil ? assets[sigAsset] ?? "" : assets[legacyDmgAsset + ".sig"] ?? ""]
 }
 
+/// The dev build only looks for updates when it is given its own feed
+/// (`--update-feed`): published releases contain ClaudeUsage.app only, so it
+/// could never install one. The released app always checks. Taak 106.
+public func updateCheckAllowed(isDev: Bool, hasFeed: Bool) -> Bool { !isDev || hasFeed }
+
 /// core.update_check_due()
 public func updateCheckDue(_ state: JSONObject, now: Date, interval: TimeInterval = updateCheckInterval) -> Bool {
     guard let last = state["last_check"] as? String, !last.isEmpty else { return true }

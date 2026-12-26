@@ -7,23 +7,24 @@ import UsageCore
 ///
 /// The expected bundle id is our own: the dev build only ever updates to a dev
 /// build, never to the released app. `--update-feed <url>` (dev build only)
-/// points the check at a local release JSON for end-to-end tests.
+/// points the check at a local release JSON for end-to-end tests; without it
+/// the dev build doesn't check at all (`updateCheckAllowed`).
 extension AppDelegate {
     static let workPrefix = "claudeusage-update-"
 
-    var updateFeedURL: URL {
-        if isDev, let i = CommandLine.arguments.firstIndex(of: "--update-feed"),
-           i + 1 < CommandLine.arguments.count, let url = URL(string: CommandLine.arguments[i + 1]) {
-            return url
-        }
-        return updateAPIURL
+    /// `--update-feed <url>`, dev build only.
+    var devUpdateFeed: URL? {
+        guard isDev, let i = CommandLine.arguments.firstIndex(of: "--update-feed"),
+              i + 1 < CommandLine.arguments.count else { return nil }
+        return URL(string: CommandLine.arguments[i + 1])
     }
 
     var isBundled: Bool { Bundle.main.bundleURL.pathExtension == "app" }
 
     /// `manual`: from the refresh button, due after 5 min instead of a day (taak 53).
     func maybeCheckUpdates(manual: Bool = false) {
-        guard isBundled, !updateChecking, !updateInstalling, truthy(settings["update_check"]) else { return }
+        guard isBundled, !updateChecking, !updateInstalling, truthy(settings["update_check"]),
+              updateCheckAllowed(isDev: isDev, hasFeed: devUpdateFeed != nil) else { return }
         let stored = loadJSONObject(paths.updateState)
         if update == nil, let latest = stored["latest"] as? [String: String],
            isNewer(latest["version"] ?? "", than: state.version) {
@@ -35,7 +36,7 @@ extension AppDelegate {
             return
         }
         updateChecking = true
-        let feed = updateFeedURL
+        let feed = devUpdateFeed ?? updateAPIURL
         let strings = self.strings!
         DispatchQueue.global(qos: .utility).async { [weak self] in
             var release: [String: String]? = nil
@@ -243,7 +244,7 @@ extension AppDelegate {
                                                "-mountpoint", mnt.path, dmg.path]).status == 0
                 else { throw fail("dmg_open") }
                 let src = mnt.appendingPathComponent(appName)
-                guard FileManager.default.fileExists(atPath: src.path) else { throw fail("no_app") }
+                guard FileManager.default.fileExists(atPath: src.path) else { throw fail("no_app", ["app": appName]) }
                 guard run("/usr/bin/ditto", [src.path, staged.path]).status == 0 else { throw fail("copy") }
             }
 

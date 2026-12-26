@@ -149,7 +149,7 @@ extension UsageFormatter {
             "id": s.source.id,
             "name": sourceName(s, lang),
             "session_pct": sessionPct ?? NSNull(),
-            "session_face": faceIcon(sessionPct ?? 0, theme: faceTheme(settings)),
+            "session_face": faceIcon(sessionPct ?? 0, theme: faceTheme(settings, lang: lang)),
             "session_reset": reset(session),
             "weekly_pct": weeklyPct ?? NSNull(),
             "weekly_reset": reset(weekly),
@@ -236,7 +236,7 @@ extension UsageFormatter {
     public func menubarTitle(limits: JSONObject, others: [SourceSnapshot], settings: JSONObject,
                              lang: String) -> (title: String, sessionPct: Int) {
         let style = settings["menubar_style"] as? String ?? "full"
-        let theme = faceTheme(settings)
+        let theme = faceTheme(settings, lang: lang)
         let available = availableSources(claude: claudeSnapshot(limits: limits, now: now), others: others, now: now,
                                          hidden: hiddenSources(settings))
         if !available.contains(where: hasLimits) { return (noDataTitle, 0) }

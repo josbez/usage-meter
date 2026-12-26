@@ -37,6 +37,13 @@ final class NotchShapeTests: XCTestCase {
         XCTAssertTrue(p.contains(CGPoint(x: 112, y: 1)))   // bottom corners unchanged
     }
 
+    /// Taak 105: ending at the camera, nothing lies over the icon beside it.
+    func testNoCornerOnTheRightWhenItEndsAtTheCamera() {
+        let box = notchShape(body: body, radius: 12, flareRight: 0).boundingBox
+        XCTAssertEqual(box.minX, 88, accuracy: 0.001)
+        XCTAssertEqual(box.maxX, 400, accuracy: 0.001)
+    }
+
     func testSpringsSettleOnTheirTarget() {
         for spring in [NotchSpring.open, .close, .width] {
             var v = SpringValue(38)
