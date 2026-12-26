@@ -1034,6 +1034,13 @@
             <button class="update-btn" id="updateBtn" hidden onclick="onStartUpdate()"></button>
           </div>
         </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-title" id="autoUpdateTitle" data-i18n="set_auto_update">Automatisch bijwerken</div>
+            <div class="setting-sub" id="autoUpdateSub" data-i18n="set_auto_update_sub">Een dag nadat er een nieuwe versie is</div>
+          </div>
+          <button class="switch" id="autoUpdateSwitch" role="switch" aria-labelledby="autoUpdateTitle" aria-describedby="autoUpdateSub" aria-checked="false" onclick="onToggleAutoUpdate()"></button>
+        </div>
         <!-- Feedback (taak 56): opens the Tally form in the browser; only version, macOS, Mac type and language -->
         <div class="setting-row feedback" onclick="onFeedback()">
           <div class="setting-text">
@@ -1288,6 +1295,7 @@ function render(d, zeroGeometry) {
     d.version && d.version !== 'dev' ? 'v' + d.version : (d.version || '');
   document.getElementById('versionText').title = d.build ? 'Build ' + d.build : '';
   renderUpdate(d.update);
+  document.getElementById('autoUpdateSwitch').setAttribute('aria-checked', d.auto_update ? 'true' : 'false');
   _menubarRing = d.menubar_icon === 'ring' ? (d.menubar_ring || { fraction: 0 }) : null;
   renderMenubarStyle(d.menubar_style || 'full', d.menubar_previews || {});
   renderAppearance(d.appearance || 'system');
@@ -2047,6 +2055,15 @@ function renderUpdate(u) {
 function onStartUpdate() {
   if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.startUpdate) {
     window.webkit.messageHandlers.startUpdate.postMessage(null);
+  }
+}
+
+function onToggleAutoUpdate() {
+  const sw = document.getElementById('autoUpdateSwitch');
+  const on = sw.getAttribute('aria-checked') !== 'true';
+  sw.setAttribute('aria-checked', on ? 'true' : 'false');  // optimistic; the app pushes saved state back
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.setAutoUpdate) {
+    window.webkit.messageHandlers.setAutoUpdate.postMessage(on);
   }
 }
 

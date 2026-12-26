@@ -27,12 +27,14 @@ extension AppDelegate {
         }
     }
 
-    func post(id: String, title: String, body: String, pct: Int) {
+    /// `url`: opened by a click on the notification. `silent`: without a sound.
+    func post(id: String, title: String, body: String, pct: Int, url: String? = nil, silent: Bool = false) {
         guard let center = notifyCenter else { return }
         let content = UNMutableNotificationContent()
         content.title = devMark + title
         content.body = body
-        content.sound = .default
+        content.sound = silent ? nil : .default
+        if let url { content.userInfo = ["url": url] }
         if pct >= 0, let attachment = statusAttachment(pct: pct) {
             content.attachments = [attachment]
         }
@@ -42,6 +44,7 @@ extension AppDelegate {
                 self?.log("notification failed (\(id)): \(error.localizedDescription)")
             }
         }
+        lastNotification = Date()
         log("notification: \(title)")
     }
 
@@ -211,5 +214,16 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completion: @escaping (UNNotificationPresentationOptions) -> Void) {
         completion([.banner, .list, .sound])
+    }
+
+    /// Only the notification after an automatic update has a page to open (the release notes).
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completion: @escaping () -> Void) {
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let url = (response.notification.request.content.userInfo["url"] as? String).flatMap(URL.init(string:)),
+           url.scheme == "https" {
+            NSWorkspace.shared.open(url)
+        }
+        completion()
     }
 }

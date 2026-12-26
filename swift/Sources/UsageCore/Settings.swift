@@ -45,6 +45,11 @@ public struct Paths {
         isDev ? nil : home.appendingPathComponent("Library/LaunchAgents/\(Self.launchAgentLabel).plist")
     }
 
+    /// The app ran on this Mac before: it left files. Ask before anything is written.
+    public func usedBefore(fm: FileManager = .default) -> Bool {
+        [settings, updateState, notifyState, sourcesDir, legacyLimits].contains { fm.fileExists(atPath: $0.path) }
+    }
+
     /// Files "Uninstall…" removes (taak 38): exactly these paths, never a glob, so
     /// the dev build can't touch the released app's files and nothing else in
     /// ~/.claude (that belongs to Claude Code) is ever removed.
@@ -102,7 +107,7 @@ public let defaultSettings: JSONObject = [
     "notifications": true, "update_check": true, "menubar_style": "full", "appearance": "system",
     "refresh_minutes": 5, "menubar_icon": "ring", "seasonal_faces": true,
     "hidden_sources": [String](), "display": "menubar", "notch_color": "stress",
-    "show_menubar": true,
+    "show_menubar": true, autoUpdateKey: NSNull(),   // not chosen yet (AutoUpdate.swift)
 ]
 
 /// Menu bar icon (taak 49): the face emoji, or a ring that fills with the session.
@@ -180,6 +185,7 @@ public func normalizeSettings(_ stored: Any?) -> JSONObject {
     if !displayChoices.contains(settings["display"] as? String ?? "") { settings["display"] = defaultSettings["display"] }
     if !notchColors.contains(settings["notch_color"] as? String ?? "") { settings["notch_color"] = defaultSettings["notch_color"] }
     if !isJSONBool(settings["show_menubar"]) { settings["show_menubar"] = defaultSettings["show_menubar"] }
+    if !isJSONBool(settings[autoUpdateKey]) { settings[autoUpdateKey] = NSNull() }
     if !isJSONBool(settings["seasonal_faces"]) { settings["seasonal_faces"] = defaultSettings["seasonal_faces"] }
     if jsonInt(settings["refresh_minutes"]).map({ !refreshChoices.contains($0) }) ?? true {
         settings["refresh_minutes"] = defaultSettings["refresh_minutes"]

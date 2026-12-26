@@ -154,6 +154,7 @@ extension UsageFormatter {
                 ["id": theme.id, "faces": theme.faces.joined(separator: " ")]
             } ?? NSNull(),
             "seasonal_faces": settings["seasonal_faces"] ?? true,
+            autoUpdateKey: autoUpdateOn(settings),
             "lang": lang,
             "i18n": strings.table[lang] ?? [:],
             "menubar_previews": previews,

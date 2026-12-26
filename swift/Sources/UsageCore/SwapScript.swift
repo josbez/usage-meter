@@ -38,7 +38,10 @@ public enum SwapScript {
     for _ in $(seq 1 60); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
     BACKUP="$TARGET.previous"
     rm -rf "$BACKUP"
-    if mv "$TARGET" "$BACKUP" && /usr/bin/ditto "$NEW" "$TARGET"; then
+    if ! mv "$TARGET" "$BACKUP"; then
+        # Nothing moved (no permission): the old app is still in place, leave it alone
+        log "replace failed, old version kept"
+    elif /usr/bin/ditto "$NEW" "$TARGET"; then
         /usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null
         rm -rf "$BACKUP"
         log "new version installed"

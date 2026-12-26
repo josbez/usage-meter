@@ -22,7 +22,8 @@ extension AppDelegate {
     var isBundled: Bool { Bundle.main.bundleURL.pathExtension == "app" }
 
     /// `manual`: from the refresh button, due after 5 min instead of a day (taak 53).
-    func maybeCheckUpdates(manual: Bool = false) {
+    /// `confirming`: before an automatic update, due after an hour.
+    func maybeCheckUpdates(manual: Bool = false, confirming: Bool = false) {
         guard isBundled, !updateChecking, !updateInstalling, truthy(settings["update_check"]),
               updateCheckAllowed(isDev: isDev, hasFeed: devUpdateFeed != nil) else { return }
         let stored = loadJSONObject(paths.updateState)
@@ -30,7 +31,7 @@ extension AppDelegate {
            isNewer(latest["version"] ?? "", than: state.version) {
             update = latest   // remembered from an earlier check, no network needed
         }
-        let interval = manual ? manualUpdateCheckInterval : updateCheckInterval
+        let interval = manual ? manualUpdateCheckInterval : confirming ? autoUpdateConfirmInterval : updateCheckInterval
         if !updateCheckDue(stored, now: Date(), interval: interval) {
             if manual { log("update check skipped: previous check < \(Int(interval / 60)) min ago") }
             return
@@ -64,17 +65,11 @@ extension AppDelegate {
             log("update check failed: \(error)")
         } else {
             stored["latest"] = release ?? NSNull()
+            stored["latest_confirmed"] = stored["last_check"]
             if let release, let version = release["version"], isNewer(version, than: state.version) {
                 update = release
-                if stored["notified_version"] as? String != version {
-                    stored["notified_version"] = version
-                    log("update available: \(version)")
-                    if notificationsEnabled {
-                        post(id: "update-\(version)",
-                             title: strings.t("notif_update_title", lang, ["version": version]),
-                             body: strings.t("notif_update_body", lang), pct: -1)
-                    }
-                }
+                // One that installs itself is only announced afterwards, or when that fails
+                if !(autoUpdateOn(settings) && canAutoUpdate(release)) { announceUpdate(version, &stored) }
             } else {
                 update = nil
             }
@@ -85,6 +80,120 @@ extension AppDelegate {
             log("saving update status failed: \(error)")
         }
         pushData()
+        maybeAutoUpdate()
+    }
+
+    /// "Version x is available", once per version.
+    func announceUpdate(_ version: String, _ stored: inout JSONObject) {
+        guard stored["notified_version"] as? String != version else { return }
+        stored["notified_version"] = version
+        log("update available: \(version)")
+        if notificationsEnabled {
+            post(id: "update-\(version)",
+                 title: strings.t("notif_update_title", lang, ["version": version]),
+                 body: strings.t("notif_update_body", lang), pct: -1)
+        }
+    }
+
+    // MARK: - Automatic updates (taak 107; when: AutoUpdate.swift)
+
+    /// First start: on for a new user, one question for everyone else.
+    func startAutoUpdate(usedBefore: Bool) {
+        guard isBundled else { return }
+        switch autoUpdateStart(settings, usedBefore: usedBefore) {
+        case .keep: break
+        case .turnOn: updateSetting(autoUpdateKey, true)
+        case .ask: DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.maybeAskAutoUpdate() }
+        }
+    }
+
+    /// Asked once, at a quiet moment; the answer is a setting like any other.
+    func maybeAskAutoUpdate() {
+        guard isBundled, truthy(settings["update_check"]), autoUpdateChoice(settings) == nil,
+              !askingAutoUpdate, isQuiet else { return }
+        askingAutoUpdate = true
+        // From the run loop, not from the main queue or the timer: those would stand still
+        // behind the dialog, and nobody may be there to answer it.
+        RunLoop.main.perform { [weak self] in
+            guard let self else { return }
+            defer { self.askingAutoUpdate = false }
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = self.strings.t("alert_auto_update_title", self.lang)
+            alert.informativeText = self.strings.t("alert_auto_update_body", self.lang)
+            alert.addButton(withTitle: self.strings.t("btn_auto_update", self.lang))
+            alert.addButton(withTitle: self.strings.t("btn_auto_update_no", self.lang))
+            self.updateSetting(autoUpdateKey, alert.runModal() == .alertFirstButtonReturn)
+        }
+    }
+
+    /// Nothing of the app is on screen and nothing is running.
+    var isQuiet: Bool {
+        !isShowingPage && notch?.isShowingMoment != true && NSApp.modalWindow == nil && !state.fetching
+            && lastNotification.map { Date().timeIntervalSince($0) > 30 } ?? true
+    }
+
+    /// Without its release date or the right to replace the app it stays a click.
+    func canAutoUpdate(_ release: [String: String]) -> Bool {
+        release["published_at"].flatMap(parseDate) != nil
+            && FileManager.default.isWritableFile(atPath: Bundle.main.bundleURL.deletingLastPathComponent().path)
+    }
+
+    func maybeAutoUpdate() {
+        if let staged = stagedUpdate {
+            if !autoUpdateOn(settings) {   // switched off while it waited
+                stagedUpdate = nil
+                updateInstalling = false
+                try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
+                log("automatic update dropped: switched off")
+                pushData()
+            } else if isQuiet {
+                stagedUpdate = nil
+                swapAndRestart(staged, auto: true)
+            }
+            return
+        }
+        guard isBundled, !updateChecking, !updateInstalling, let release = update, canAutoUpdate(release) else { return }
+        var stored = loadJSONObject(paths.updateState)
+        switch autoUpdateStep(enabled: autoUpdateOn(settings), release: release, current: state.version,
+                              state: stored, now: Date(), quiet: isQuiet) {
+        case .wait: break
+        case .confirm: maybeCheckUpdates(confirming: true)
+        case .install:
+            // Noted first: whatever goes wrong, not again within a day
+            stored["auto_attempt"] = ["version": release["version"] ?? "", "at": pyIsoformatUTC(Date())]
+            guard saveUpdateState(stored) else { return }
+            install(release, auto: true)
+        }
+    }
+
+    func saveUpdateState(_ stored: JSONObject) -> Bool {
+        do {
+            try saveJSONObject(stored, to: paths.updateState)
+            return true
+        } catch {
+            log("saving update status failed: \(error)")
+            return false
+        }
+    }
+
+    /// After the restart: one notification with a link to what's new, or the button is back.
+    func reportAutoUpdate() {
+        var stored = loadJSONObject(paths.updateState)
+        guard let outcome = autoUpdateOutcome(stored, current: state.version) else { return }
+        stored["auto_swap"] = nil
+        switch outcome {
+        case .updated(let version, let from, let url):
+            log("updated automatically from \(from) to \(version)")
+            if notificationsEnabled {
+                post(id: "updated-\(version)", title: strings.t("notif_updated_title", lang, ["version": version]),
+                     body: strings.t("notif_updated_body", lang), pct: -1, url: url, silent: true)
+            }
+        case .failed(let version):
+            log("automatic update to \(version) did not succeed, still on \(state.version)")
+            announceUpdate(version, &stored)
+        }
+        _ = saveUpdateState(stored)
     }
 
     /// What the settings view shows (app.py _update_view).
@@ -111,32 +220,46 @@ extension AppDelegate {
         }
         guard choice == .alertFirstButtonReturn else { return }
 
-        log("update to \(version) started")
+        install(release, auto: false)
+    }
+
+    /// `auto`: no dialogs, and the swap waits for a quiet moment.
+    func install(_ release: [String: String], auto: Bool) {
+        log("\(auto ? "automatic update" : "update") to \(release["version"] ?? "?") started")
         updateInstalling = true
         updateError = nil
         pushData()
         let current = state.version
         let expectedID = Bundle.main.bundleIdentifier ?? ""
         let strings = self.strings!
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        DispatchQueue.global(qos: auto ? .utility : .userInitiated).async { [weak self] in
             do {
                 let staged = try Self.downloadAndStage(release, current: current, bundleID: expectedID,
                                                        strings: strings)
-                DispatchQueue.main.async { self?.onUpdateStaged(staged, nil) }
+                DispatchQueue.main.async { self?.onUpdateStaged(staged, nil, auto: auto) }
             } catch let e as UpdateError {
-                DispatchQueue.main.async { self?.onUpdateStaged(nil, e) }
+                DispatchQueue.main.async { self?.onUpdateStaged(nil, e, auto: auto) }
             } catch {
                 let e = UpdateError("unexpected", ["detail": "\(error)"], strings: strings)
-                DispatchQueue.main.async { self?.onUpdateStaged(nil, e) }
+                DispatchQueue.main.async { self?.onUpdateStaged(nil, e, auto: auto) }
             }
         }
     }
 
-    func onUpdateStaged(_ staged: URL?, _ error: UpdateError?) {
+    func onUpdateStaged(_ staged: URL?, _ error: UpdateError?, auto: Bool) {
         guard let staged, error == nil else {
             let e = error ?? UpdateError("unexpected", ["detail": "?"], strings: strings)
             let message = e.message(lang)
             updateInstalling = false
+            if auto {   // no dialog: the button in settings is there again
+                log("automatic update failed: \(e)")
+                var stored = loadJSONObject(paths.updateState)
+                stored["auto_swap"] = nil
+                if let version = update?["version"] { announceUpdate(version, &stored) }
+                _ = saveUpdateState(stored)
+                pushData()
+                return
+            }
             updateError = message
             log("update failed: \(e)")
             pushData()
@@ -147,6 +270,21 @@ extension AppDelegate {
             alert.runModal()
             return
         }
+        if auto {
+            stagedUpdate = staged
+            if !isQuiet { log("update staged, waiting for a quiet moment") }
+            maybeAutoUpdate()
+        } else {
+            swapAndRestart(staged, auto: false)
+        }
+    }
+
+    func swapAndRestart(_ staged: URL, auto: Bool) {
+        if auto {
+            var stored = loadJSONObject(paths.updateState)
+            stored["auto_swap"] = ["version": update?["version"] ?? "", "from": state.version, "url": update?["html_url"] ?? ""]
+            _ = saveUpdateState(stored)
+        }
         let target = Bundle.main.bundleURL
         log("update staged, replacing \(target.path) and restarting")
         do {
@@ -155,7 +293,7 @@ extension AppDelegate {
                                 testFailFirstKickstart: isDev
                                     && CommandLine.arguments.contains("--update-test-fail-first-kickstart"))
         } catch {
-            onUpdateStaged(nil, UpdateError("install", ["detail": "\(error)"], strings: strings))
+            onUpdateStaged(nil, UpdateError("install", ["detail": "\(error)"], strings: strings), auto: auto)
             return
         }
         NSApp.terminate(nil)

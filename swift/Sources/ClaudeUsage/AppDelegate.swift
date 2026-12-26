@@ -75,6 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     var updateChecking = false
     var updateInstalling = false
     var updateError: String?
+    /// Downloaded and checked by an automatic update, waiting for a quiet moment.
+    var stagedUpdate: URL?
+    var askingAutoUpdate = false
+    var lastNotification: Date?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard let url = Bundle.main.url(forResource: "strings", withExtension: "json"),
@@ -104,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         activity = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep, reason: "periodieke Claude-usage-refresh")
 
+        let usedBefore = paths.usedBefore()   // before anything below writes a file
         switch migrateLimitsFile(paths) {
         case .none: break
         case .moved: log("limits moved to \(paths.limits.path)")
@@ -125,6 +130,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         maybeFetchCodex()
         maybeFetchClaudeCode()
         maybeFetchCursor()
+        reportAutoUpdate()
+        startAutoUpdate(usedBefore: usedBefore)
         maybeCheckUpdates()
         maybeCheckServiceStatus()
         // Every minute, also while the popover is open (common run loop modes).
@@ -235,6 +242,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         checkAccountSwitch()
         checkWidgets()
         maybeCheckUpdates()
+        maybeAskAutoUpdate()
+        maybeAutoUpdate()
         maybeCheckServiceStatus()
         // Every source at the refresh setting, also without the desktop app
         maybeFetchCodex()
@@ -254,7 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     /// What dashboard.html can ask for, in the popover and in the open notch.
     static let pageMessages = [
-        "refresh", "close", "quit", "uninstall", "setNotifications", "startUpdate",
+        "refresh", "close", "quit", "uninstall", "setNotifications", "startUpdate", "setAutoUpdate",
         "setMenubarStyle", "setMenubarIcon", "setSeasonalFaces", "setAppearance", "setRefresh", "openStatusPage", "openResetsPage", "openFeedback", "resize",
         "setDisplay", "setNotchColor", "setShowMenubar", "setSourceHidden", "setBreakdownOpen", "loadTrends", "setTrendsView",
     ]
@@ -445,6 +454,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             pushData()
         case "startUpdate":
             startUpdate()
+        case "setAutoUpdate":
+            guard let on = (body as? Bool) ?? (body as? NSNumber)?.boolValue else { return }
+            updateSetting(autoUpdateKey, on)
+            pushData()
         case "resize":
             // {height, main}: the main view's height is also the next opening height
             guard let msg = body as? [String: Any], let n = msg["height"] as? NSNumber else { return }
