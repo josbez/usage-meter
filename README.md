@@ -13,7 +13,7 @@ macOS menu bar app: how much of your AI plan is left: Claude, Claude Code, ChatG
 
 - 5-hour and weekly limit, per source, with reset times (Cursor: its monthly plan usage)
 - Menu bar shows the source with the busiest session (a week or month only takes over from 90%)
-- On a MacBook with a notch you can show it in the notch instead (Settings, "Show in"; macOS 12+): point at it or click for all your sources
+- On a MacBook with a notch you can show it in the notch instead (Settings, "Show in"; macOS 12+): point at it or click for all your sources; it gets narrower when your menu bar fills up
 - Temporarily raised Claude limits ("2x"), and how far the session and the week are
 - Click a card for your usage over time (week by week or day by day), its connection status, or to hide it
 - Tap the week bar to see what the week consists of: per model where the plan has model limits, and per Claude product
