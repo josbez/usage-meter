@@ -52,9 +52,12 @@ public func parseRelease(_ obj: Any?) -> [String: String]? {
     }
     var version = Substring(tag)
     while let f = version.first, f == "v" || f == "V" { version.removeFirst() }
-    return ["version": String(version), "html_url": o["html_url"] as? String ?? "",
+    var release = ["version": String(version), "html_url": o["html_url"] as? String ?? "",
             "dmg_url": assets[dmgAsset] ?? assets[legacyDmgAsset] ?? "",
             "sig_url": assets[dmgAsset] != nil ? assets[sigAsset] ?? "" : assets[legacyDmgAsset + ".sig"] ?? ""]
+    // When it came out: an automatic update waits a day (AutoUpdate.swift)
+    if let published = o["published_at"] as? String { release["published_at"] = published }
+    return release
 }
 
 /// The dev build only looks for updates when it is given its own feed

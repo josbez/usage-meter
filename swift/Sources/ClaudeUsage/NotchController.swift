@@ -211,6 +211,7 @@ final class NotchController: NSObject {
     private var geometry: NotchGeometry
     private var drawing: NotchDrawing
     private(set) var isOpen = false
+    var isShowingMoment: Bool { drawing.moment != nil }
     /// Opened or used with a click: stays until a click elsewhere, Esc or another app.
     private var stays = false
     private var pageHeight: CGFloat = 200   // including the menu bar high header

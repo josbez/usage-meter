@@ -120,6 +120,7 @@ final class ParityTests: FixtureCase {
             got["display"] = nil          // added after the Python app (NotchTests)
             got["notch_color"] = nil
             got["show_menubar"] = nil     // added after the Python app (MenubarIconHidingTests)
+            got["auto_update"] = nil      // added after the Python app (AutoUpdateTests)
             assertSame(got, c["out"], "\(c)")
         }
     }
