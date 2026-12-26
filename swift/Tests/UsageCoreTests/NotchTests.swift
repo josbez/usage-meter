@@ -38,11 +38,6 @@ final class NotchTests: FixtureCase {
     func testGeometry() {
         XCTAssertEqual(geo.notch, CGRect(x: 918, y: 1291, width: 220, height: 38))
         XCTAssertNil(NotchGeometry(screen: screen, left: nil, right: nil, safeTop: 0))
-        // Closed: the wider wing, mirrored. Every shape is centred on the camera
-        XCTAssertEqual(geo.closedWidth(left: 90, right: 60), 400)
-        XCTAssertEqual(geo.closedWidth(left: 60, right: 90), 400)
-        XCTAssertEqual(geo.closedWidth(left: 34, right: 0), 288)              // only the ring
-        XCTAssertEqual(geo.closedWidth(left: 34, right: 0, line: 310), 310)   // a long line below
         XCTAssertEqual(geo.openWidth(closed: 288), 480)
         XCTAssertEqual(geo.openWidth(closed: 520), 520)
         for w in [288.0, 400, 480] { XCTAssertEqual(geo.frame(width: w, below: 24).midX, geo.notch.midX) }
@@ -53,6 +48,68 @@ final class NotchTests: FixtureCase {
         let moved = NotchGeometry(screen: screen.offsetBy(dx: -2056, dy: 100), left: CGRect(x: -2056, y: 0, width: 918, height: 38),
                                   right: CGRect(x: -918, y: 0, width: 918, height: 38), safeTop: 38)!
         XCTAssertEqual(moved.notch, CGRect(x: -1138, y: 1391, width: 220, height: 38))
+    }
+
+    /// Taak 105: with room the camera is the middle; a full menu bar takes the right side first.
+    func testClosedNotchGivesWayToIcons() {
+        func wings(_ l: CGFloat, _ r: CGFloat, room: CGFloat?, line: CGFloat = 0) -> [CGFloat] {
+            let w = geo.closedWings(left: l, right: r, room: room, line: line)
+            XCTAssertEqual(w.timer, r > 0 && w.right >= r)
+            return [w.left, w.right]
+        }
+        // Room for the wider side, mirrored
+        XCTAssertEqual(wings(110, 64, room: 400), [110, 110])
+        XCTAssertEqual(wings(60, 90, room: 102), [90, 90])
+        XCTAssertEqual(wings(34, 0, room: 46), [34, 34])       // only the ring
+        // Less: only as wide as the timer
+        XCTAssertEqual(wings(110, 64, room: 121), [110, 64])
+        XCTAssertEqual(wings(110, 64, room: 76), [110, 64])
+        // Full, or not known: it ends at the camera, and the left side doesn't grow
+        XCTAssertEqual(wings(110, 64, room: 75), [110, 0])
+        XCTAssertEqual(wings(110, 64, room: 0), [110, 0])
+        XCTAssertEqual(wings(110, 64, room: nil), [110, 0])
+        XCTAssertEqual(wings(34, 0, room: 20), [34, 0])
+        // Icons left of the camera too: only the camera
+        XCTAssertEqual(wings(110, 64, room: -221), [0, 0])
+        XCTAssertFalse(geo.closedWings(left: 110, right: 64, room: -221).numbers)
+        // A long line below needs its width on both sides of the camera
+        XCTAssertEqual(wings(34, 0, room: 400, line: 310), [45, 45])
+        XCTAssertEqual(wings(110, 64, room: nil, line: 200), [110, 0])
+    }
+
+    /// Measured on macOS 27.2: "«" opened puts the hidden icons left of the camera, and the
+    /// empty item left of those. The bar was full (nil) before, so the numbers go at once.
+    func testNumbersGiveWayWhenIconsComeLeftOfTheCamera() {
+        let item = CGRect(x: 652, y: 1290, width: 16, height: 39)
+        let room = geo.roomRight(item: item, itemScreen: screen)
+        let full = geo.closedWings(left: 110, right: 64, room: nil), open = geo.closedWings(left: 110, right: 64, room: room)
+        XCTAssertEqual([full.left, full.right], [110, 0])
+        XCTAssertEqual([open.left, open.right], [0, 0])
+        XCTAssertFalse(open.numbers || open.timer)
+        XCTAssertTrue(full.givesWay(to: open))
+        XCTAssertFalse(open.givesWay(to: full))   // back after a while
+        XCTAssertFalse(full.givesWay(to: full))
+    }
+
+    /// Never over an icon, whatever the room.
+    func testClosedNotchNeverReachesPastTheRoom() {
+        for room in stride(from: CGFloat(-300), through: 300, by: 1) {
+            let w = geo.closedWings(left: 110, right: 64, room: room)
+            XCTAssertLessThanOrEqual(w.right, max(0, room), "\(room)")
+            let body = geo.frame(width: geo.notch.width + w.left + w.right, shift: w.shift)
+            XCTAssertEqual(body.minX, geo.notch.minX - w.left, accuracy: 0.001)
+            XCTAssertEqual(body.maxX, geo.notch.maxX + w.right, accuracy: 0.001)
+        }
+    }
+
+    /// Measured on macOS 27.2 with a 16 pt wide empty item.
+    func testRoomFromTheEmptyItem() {
+        let item = CGRect(x: 1501, y: 1290, width: 16, height: 39)
+        XCTAssertEqual(geo.roomRight(item: item, itemScreen: screen), 379)
+        // The active bar is on another screen: the same icons, so the same distance from its right edge
+        let other = CGRect(x: 2056, y: 0, width: 2560, height: 1440)
+        XCTAssertEqual(geo.roomRight(item: CGRect(x: 4061, y: 1410, width: 16, height: 30), itemScreen: other), 379)
+        XCTAssertNil(geo.roomRight(item: nil, itemScreen: screen))
     }
 
     func testMenuBarTakesOverWithoutNotch() {

@@ -58,6 +58,22 @@ final class UpdateParityTests: FixtureCase {
         XCTAssertFalse(updateCheckDue(state(minutesAgo: 60), now: now))
     }
 
+    /// Taak 106: published releases hold no dev app, so the dev build only checks its own feed.
+    func testDevBuildOnlyChecksWithItsOwnFeed() {
+        XCTAssertTrue(updateCheckAllowed(isDev: false, hasFeed: false))   // the released app: always
+        XCTAssertTrue(updateCheckAllowed(isDev: false, hasFeed: true))
+        XCTAssertFalse(updateCheckAllowed(isDev: true, hasFeed: false))
+        XCTAssertTrue(updateCheckAllowed(isDev: true, hasFeed: true))
+    }
+
+    func testMissingAppErrorNamesTheAppItLookedFor() throws {
+        let strings = try Strings(contentsOf: FixtureCase.testsDir
+            .appendingPathComponent("../../Resources/strings.json").standardizedFileURL)
+        let e = UpdateError("no_app", ["app": "Some.app"], strings: strings)
+        XCTAssertEqual(e.message("en"), "no Some.app in the DMG")
+        XCTAssertEqual(e.message("nl"), "geen Some.app in de DMG")
+    }
+
     func testVerifyReleaseSignature() {
         let v = cases["verify_release_signature"] as! JSONObject
         for c in v["cases"] as! [JSONObject] {

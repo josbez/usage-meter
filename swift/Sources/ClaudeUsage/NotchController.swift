@@ -14,12 +14,13 @@ extension NSColor {
 }
 
 /// The closed notch: ring (or face) and numbers left, the session's timer right, both at
-/// the outer edge. A moment is a line below.
+/// the outer edge. A moment is a line below. What finds no place stays away (`NotchWings`).
 struct NotchDrawing {
     let content: NotchContent
     let mono: Bool
     let devMark: String
     var moment: NotchMoment?
+    var wings = NotchWings(left: 0, right: 0, numbers: true, timer: true)
 
     private func text(_ s: String, _ weight: NSFont.Weight, _ color: NSColor, size: Double = NotchToken.textClosed) -> NSAttributedString {
         NSAttributedString(string: s, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: CGFloat(size), weight: weight),
@@ -53,6 +54,11 @@ struct NotchDrawing {
             let size = s.size()
             s.draw(at: NSPoint(x: x, y: (midY - size.height / 2).rounded()))
         }
+        if let line {
+            put(line, x: strip.midX - wings.shift - line.size().width / 2, midY: strip.minY - drop / 2 + 2)   // below the camera
+        }
+        if wings.timer { put(right, x: strip.maxX - CGFloat(NotchToken.padOuter) - right.size().width, midY: strip.midY) }
+        guard wings.numbers else { return }
         var x = strip.minX + CGFloat(NotchToken.padOuter)
         if let face {
             put(face, x: x, midY: strip.midY)
@@ -62,10 +68,6 @@ struct NotchDrawing {
             x += CGFloat(NotchToken.ring)
         }
         put(left, x: x + CGFloat(NotchToken.gap), midY: strip.midY)
-        put(right, x: strip.maxX - CGFloat(NotchToken.padOuter) - right.size().width, midY: strip.midY)
-        if let line {
-            put(line, x: strip.midX - line.size().width / 2, midY: strip.minY - drop / 2 + 2)
-        }
     }
 
     private func drawRing(_ rect: NSRect) {
@@ -174,7 +176,8 @@ final class NotchRootView: NSView {
     }
     private func layoutWeb() {
         guard let window, let g = geometry else { return }
-        web?.frame = NSRect(x: ((bounds.width - webSize.width) / 2).rounded(), y: g.screen.maxY - webSize.height - window.frame.origin.y + contentLift,
+        // Below the camera, also while the shape around it is not centred on it
+        web?.frame = NSRect(x: (g.notch.midX - webSize.width / 2 - window.frame.origin.x).rounded(), y: g.screen.maxY - webSize.height - window.frame.origin.y + contentLift,
                             width: webSize.width, height: webSize.height)
     }
     /// The page lies over the strip, also while closed and invisible: a click is for the
@@ -219,6 +222,11 @@ final class NotchController: NSObject {
     /// The shape now and where it goes: width, and what hangs below the menu bar. The
     /// radius follows from the height. Each move starts where the shape is.
     private var width = SpringValue(0), below = SpringValue(0)
+    /// How far the middle is from the camera: only while closed in a full menu bar.
+    private var shift = SpringValue(0)
+    private let roomMeter = MenuBarRoom()
+    private var room: CGFloat?
+    private var roomTimer: Timer?
     private var widthFrom = 0.0, belowFrom = 0.0, closedBelow = 0.0, openBelow = 1.0
     private var ticker: AnyObject?       // CADisplayLink (macOS 14) or Timer
     private var lastTick: CFTimeInterval = 0
@@ -287,6 +295,8 @@ final class NotchController: NSObject {
             self.close()
         }
         apply(animated: false)
+        roomMeter.onChange = { [weak self] in self?.updateRoom() }
+        roomMeter.renew()
         // The marker needs a moment to appear in the window list
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.updateFullScreen() }
     }
@@ -299,7 +309,8 @@ final class NotchController: NSObject {
     func remove() {
         removed = true
         spaceMarker.orderOut(nil)
-        [hoverTimer, momentTimer].forEach { $0?.invalidate() }
+        roomMeter.remove()
+        [hoverTimer, momentTimer, roomTimer].forEach { $0?.invalidate() }
         stopTicker()
         if let m = clickMonitor { NSEvent.removeMonitor(m) }
         for name in AppDelegate.pageMessages { web.configuration.userContentController.removeScriptMessageHandler(forName: name) }
@@ -310,6 +321,7 @@ final class NotchController: NSObject {
     // MARK: Content
 
     func update(_ content: NotchContent) {
+        roomMeter.renewIfOld()
         if content != drawing.content || app.notchMono != drawing.mono {
             drawing = NotchDrawing(content: content, mono: app.notchMono, devMark: app.devMark, moment: drawing.moment)
             apply(animated: !app.popover.isShown)
@@ -320,6 +332,7 @@ final class NotchController: NSObject {
     func move(to g: NotchGeometry) {
         guard g != geometry else { return }
         geometry = g
+        room = roomMeter.room(in: g)
         root.geometry = g
         root.strip.geometry = g
         placeMarker()
@@ -350,6 +363,37 @@ final class NotchController: NSObject {
         apply(animated: isOpen || ticker != nil)   // never cut a move short
     }
 
+    // MARK: Room in the menu bar
+
+    /// Gives way at once; takes its place back only when the room is still there after a
+    /// while, so an icon that keeps changing width doesn't make it flutter.
+    private func updateRoom() {
+        roomTimer?.invalidate()
+        let now = roomMeter.room(in: geometry)
+        guard now != room else { return }
+        if drawing.wings.givesWay(to: wings(now)) {
+            setRoom(now)
+        } else {
+            roomTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [weak self] _ in
+                guard let self else { return }
+                self.setRoom(self.roomMeter.room(in: self.geometry))
+            }
+        }
+    }
+
+    private func wings(_ room: CGFloat?) -> NotchWings {
+        geometry.closedWings(left: drawing.leftWidth, right: drawing.rightWidth, room: room, line: drawing.lineWidth)
+    }
+
+    private func setRoom(_ r: CGFloat?) {
+        room = r
+        let was = drawing.wings
+        apply(animated: true)
+        if was != drawing.wings {
+            app.log("notch: room right of the camera \(r.map { "\(Int($0)) pt" } ?? "none"), numbers \(drawing.wings.numbers ? "shown" : "hidden"), timer \(drawing.wings.timer ? "shown" : "hidden")")
+        }
+    }
+
     // MARK: Shape
 
     private var instant: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -357,13 +401,16 @@ final class NotchController: NSObject {
     /// On the screen, without the top corners that bend outwards, as the eye sees it.
     private var visibleBody: CGRect {
         geometry.frame(width: CGFloat(softOvershoot(width.value, target: width.target, from: widthFrom)),
-                       below: CGFloat(max(0, softOvershoot(below.value, target: below.target, from: belowFrom))))
+                       below: CGFloat(max(0, softOvershoot(below.value, target: below.target, from: belowFrom))),
+                       shift: CGFloat(shift.value))
     }
     private var progress: Double { openBelow > closedBelow ? (below.value - closedBelow) / (openBelow - closedBelow) : 0 }
 
     private func apply(animated: Bool) {
-        let closedWidth = geometry.closedWidth(left: drawing.leftWidth, right: drawing.rightWidth, line: drawing.lineWidth)
-        let closed = geometry.frame(width: closedWidth, below: drawing.drop), w = geometry.openWidth(closed: closedWidth)
+        let wings = wings(room)
+        drawing.wings = wings
+        let closedWidth = geometry.notch.width + wings.left + wings.right
+        let closed = geometry.frame(width: closedWidth, below: drawing.drop, shift: wings.shift), w = geometry.openWidth(closed: closedWidth)
         root.webSize = NSSize(width: w, height: pageHeight)
         root.stripFrame = closed
         root.strip.drawing = drawing
@@ -372,19 +419,20 @@ final class NotchController: NSObject {
         openBelow = Double(pageHeight - geometry.notch.height)
         (widthFrom, belowFrom) = (width.value, below.value)
         width.target = Double(isOpen ? w : closedWidth)
+        shift.target = isOpen ? 0 : Double(wings.shift)
         below.target = isOpen ? openBelow : closedBelow
         web.setAccessibilityHidden(!isOpen)
         if isOpen != wasOpen { stripFades = true }
         wasOpen = isOpen
         guard animated && !instant && panel.isVisible else {
-            width.snap(); below.snap()
+            width.snap(); below.snap(); shift.snap()
             root.contentLift = 0
             settle(fade: animated && panel.isVisible)
             return
         }
         if !isOpen || stripFades { root.strip.isHidden = false }   // fades; at rest the page's header takes its place
         // Room for the whole move, overshoot and the current speed included
-        let to = geometry.frame(width: CGFloat(width.target), below: CGFloat(below.target))
+        let to = geometry.frame(width: CGFloat(width.target), below: CGFloat(below.target), shift: CGFloat(shift.target))
         let travel = max(abs(width.target - width.value) / 2, abs(below.target - below.value))
         let carry = max(abs(width.velocity) / 2, abs(below.velocity)) * NotchSpring.open.response / (2 * .pi)
         setPanel(around: visibleBody.union(to), shoulder: CGFloat(NotchToken.radiusOpen + NotchToken.flareExtra),
@@ -400,7 +448,10 @@ final class NotchController: NSObject {
 
     private func panelFrame(around body: CGRect, shoulder: CGFloat, margin: CGFloat) -> CGRect {
         let s = geometry.screen
-        let minX = max(s.minX, body.minX - shoulder - margin), maxX = min(s.maxX, body.maxX + shoulder + margin)
+        // At rest exactly the shape: no corner on a side that ends at the camera
+        let left = margin == 0 ? min(shoulder, max(0, geometry.notch.minX - body.minX)) : shoulder
+        let right = margin == 0 ? min(shoulder, max(0, body.maxX - geometry.notch.maxX)) : shoulder
+        let minX = max(s.minX, body.minX - left - margin), maxX = min(s.maxX, body.maxX + right + margin)
         let minY = max(s.minY, body.minY - margin)
         return CGRect(x: minX.rounded(.down), y: minY.rounded(.down), width: (maxX - minX).rounded(.up), height: s.maxY - minY.rounded(.down))
     }
@@ -419,7 +470,10 @@ final class NotchController: NSObject {
             if f != panel.frame { panel.setFrame(f, display: false) }
         }
         let o = panel.frame.origin
-        root.shape = notchShape(body: body.offsetBy(dx: -o.x, dy: -o.y), radius: CGFloat(r), flare: CGFloat(flare))
+        // Ending at the camera, no corner bends over the icon beside it
+        let leftWing = max(0, geometry.notch.minX - body.minX), rightWing = max(0, body.maxX - geometry.notch.maxX)
+        root.shape = notchShape(body: body.offsetBy(dx: -o.x, dy: -o.y), radius: CGFloat(r), flare: min(CGFloat(flare), leftWing),
+                                flareRight: min(CGFloat(flare), rightWing))
         guard ticker != nil else { return }
         let a = contentAlpha(progress: progress, opening: isOpen, now: Double(web.alphaValue), dt: lastDt)
         web.alphaValue = CGFloat(a)
@@ -480,10 +534,12 @@ final class NotchController: NSObject {
         let dt = min(max(now - lastTick, 0), 1.0 / 20)
         lastTick = now
         lastDt = dt
-        width.step(dt, width.target > width.value ? .width : .close)
+        let spring: NotchSpring = width.target > width.value ? .width : .close
+        width.step(dt, spring)
+        shift.step(dt, spring)   // the same one, so each edge moves as one
         below.step(dt, below.target > belowFrom ? .open : .close)
-        if width.isSettled && below.isSettled {
-            width.snap(); below.snap()
+        if width.isSettled && below.isSettled && shift.isSettled {
+            width.snap(); below.snap(); shift.snap()
             settle()
         } else {
             render()

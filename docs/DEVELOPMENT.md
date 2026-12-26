@@ -29,7 +29,7 @@ The **dev build** runs next to the installed app for side-by-side testing: it ha
 - `swift/Resources/fetch.js` — the fetch script for the webview fallback; `UsageCore/NativeFetch.swift` mirrors it, so change them together.
 - `swift/Tests/UsageCoreTests/Fixtures/core.json` — frozen expected outputs from the former Python app (1.x, removed in 2.2; see git history). The Swift code must keep reproducing them.
 
-**Test hooks:** `ClaudeUsage --render-status-image <pct> <out.png>`, `--render-menubar-ring <pct> <light|dark> <out.png>`, `--verify-release <file> <file.sig>`, `--sign-release <file>`, `--probe-native-fetch` (HTTP statuses and response key paths, no values), and for the dev build `--test-notification` and `--update-feed <url>` (e.g. a local `file://…/release.json`, to test the updater end to end).
+**Test hooks:** `ClaudeUsage --render-status-image <pct> <out.png>`, `--render-menubar-ring <pct> <light|dark> <out.png>`, `--verify-release <file> <file.sig>`, `--sign-release <file>`, `--probe-native-fetch` (HTTP statuses and response key paths, no values), and for the dev build `--test-notification` and `--update-feed <url>` (e.g. a local `file://…/release.json`, to test the updater end to end; without it the dev build never looks for updates) and `-themeDate 2027-02-08` (the seasonal emoji of that day).
 
 **UI without the app:** `python3 -m http.server 8765` in the repo, open `dev/dashboard.html`, and call `updateData({...})` with sample data (360×296, light and dark).
 
