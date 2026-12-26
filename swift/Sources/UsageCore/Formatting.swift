@@ -8,16 +8,12 @@ public struct UsageFormatter {
     public let timeZone: TimeZone
     /// Another date for the seasonal theme only (dev build, `-themeDate`); nil: `now`.
     public let themeDate: Date?
-    /// The Mac's region ("NL"), for holidays that only some countries have.
-    public let region: String?
 
-    public init(strings: Strings, now: Date = Date(), timeZone: TimeZone = .current, themeDate: Date? = nil,
-                region: String? = Locale.current.regionCode) {
+    public init(strings: Strings, now: Date = Date(), timeZone: TimeZone = .current, themeDate: Date? = nil) {
         self.strings = strings
         self.now = now
         self.timeZone = timeZone
         self.themeDate = themeDate
-        self.region = region
     }
 
     /// core.format_reset_time(): "in 2h 15m" within a day, else "Thu 14:00".
@@ -63,7 +59,7 @@ public struct UsageFormatter {
     }
 
     /// The theme whose window it is now, also when switched off.
-    var seasonTheme: FaceTheme? { activeFaceTheme(themeDate ?? now, timeZone: timeZone, region: region) }
+    var seasonTheme: FaceTheme? { activeFaceTheme(themeDate ?? now, timeZone: timeZone) }
 
     /// The seasonal theme in effect now: in its window and not switched off.
     public func faceTheme(_ settings: JSONObject) -> FaceTheme? {
@@ -105,11 +101,6 @@ public struct FaceTheme: Equatable {
     public let id: String          // strings key "theme_<id>" names it in the popover
     public let faces: [String]
     let window: Window
-    /// Only on Macs set to one of these regions, in any language: a holiday
-    /// others don't know. nil: everywhere.
-    var regions: [String]? = nil
-
-    func isKnown(in region: String?) -> Bool { regions.map { $0.contains(region ?? "") } ?? true }
 
     enum Window {
         /// Same dates every year, inclusive; may cross New Year.
@@ -140,11 +131,10 @@ public struct FaceTheme: Equatable {
 public let faceThemes = [
     FaceTheme(id: "halloween", faces: ["🎃", "🧙", "🧛", "👻", "🧟", "🪦", "💀"],
               window: .dates(from: (10, 1), through: (10, 31))),
-    // Before Christmas: there 5 December is for Sinterklaas and Christmas starts on the 6th
     FaceTheme(id: "sinterklaas", faces: ["👞", "🥕", "🍪", "🍫", "🎁", "📦", "🥴"],
-              window: .dates(from: (11, 15), through: (12, 5)), regions: ["NL", "BE"]),
+              window: .dates(from: (11, 15), through: (12, 5))),
     FaceTheme(id: "christmas", faces: ["⛄", "❄️", "🎄", "🎁", "🔔", "🕯️", "🔥"],
-              window: .dates(from: (12, 5), through: (12, 25))),
+              window: .dates(from: (12, 6), through: (12, 25))),
     FaceTheme(id: "newyear", faces: ["🥂", "🍾", "🧨", "🎇", "🎆", "💥", "🔥"],
               window: .dates(from: (12, 26), through: (1, 2))),
     // All faces blue
@@ -159,14 +149,14 @@ public let faceThemes = [
               window: .easter(-2 ... 1)),      // Good Friday through Easter Monday
     // After Easter: that wins when Easter Monday is 26 April (2038)
     FaceTheme(id: "kingsday", faces: ["🧡", "👑", "🇳🇱", "🎈", "🛍️", "🍻", "🥴"],
-              window: .dates(from: (4, 26), through: (4, 27)), regions: ["NL"]),
+              window: .dates(from: (4, 26), through: (4, 27))),
     FaceTheme(id: "summer", faces: ["🌤️", "☀️", "😎", "🏖️", "🍦", "🥵", "🔥"],
               window: .dates(from: (6, 18), through: (6, 24))),   // the week around 21 June
 ]
 
-public func activeFaceTheme(_ date: Date, timeZone: TimeZone, region: String?) -> FaceTheme? {
+public func activeFaceTheme(_ date: Date, timeZone: TimeZone) -> FaceTheme? {
     let p = LocalParts(date, timeZone: timeZone)
-    return faceThemes.first { $0.isKnown(in: region) && $0.contains(year: p.year, month: p.month, day: p.day) }
+    return faceThemes.first { $0.contains(year: p.year, month: p.month, day: p.day) }
 }
 
 public let menubarStyles = ["full", "session", "emoji"]
