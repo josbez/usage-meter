@@ -198,7 +198,8 @@ final class WidgetSnapshotTests: XCTestCase {
 
     func testMediumKeepsThreeTightestInOrder() {
         func v(_ id: String, _ p: Double) -> WidgetSourceView {
-            WidgetSourceView(id: id, name: id, isMonth: false, pct: Int(p), face: "", resetText: nil, resetAt: nil, weekPct: nil,
+            WidgetSourceView(id: id, name: id, isMonth: false, pct: Int(p), face: "", resetText: nil, resetAt: nil, boost: nil, usualPct: nil,
+                             sessionElapsed: nil, weekPct: nil,
                              weekReset: nil, weekElapsed: nil, extraText: nil, extraPct: nil, updated: nil, fetchedAt: nil,
                              pressure: p, hasTrend: false)
         }

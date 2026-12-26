@@ -165,6 +165,8 @@ extension UsageFormatter {
             elapsed = weekElapsedPct(w, now: now)
         }
         card["week_elapsed"] = elapsed ?? NSNull()
+        // Raised limits ("2x") and the position of "now", as on claude.ai
+        if let limits = claudeLimits { card.merge(limitExtras(s, limits: limits, lang: lang)) { _, new in new } }
 
         // Free resets: Claude's open claude.ai; others are only shown.
         if let limits = claudeLimits, let view = limitResetsView(limits, lang),
