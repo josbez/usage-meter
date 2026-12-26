@@ -363,7 +363,7 @@ extension UsageFormatter {
         let emoji = settings["menubar_icon"] as? String == "emoji"
         return NotchContent(
             sourceId: s.source.id, fraction: Double(max(0, min(100, pct ?? 0))) / 100,
-            face: emoji && pct != nil ? faceIcon(pct ?? 0, theme: faceTheme(settings, lang: lang)) : nil,
+            face: emoji && pct != nil ? faceIcon(pct ?? 0, theme: faceTheme(settings)) : nil,
             main: style == "emoji" ? "" : pct.map { "\($0)%" } ?? noDataTitle,
             week: style == "full" ? weekly.map { " / \($0)%" } ?? "" : "",
             timer: style == "full" && !stale && compact != "—" ? compact : "",
