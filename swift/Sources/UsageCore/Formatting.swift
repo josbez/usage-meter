@@ -59,12 +59,12 @@ public struct UsageFormatter {
     }
 
     /// The theme whose window it is now, also when switched off.
-    func seasonTheme(_ lang: String) -> FaceTheme? { activeFaceTheme(themeDate ?? now, timeZone: timeZone, lang: lang) }
+    var seasonTheme: FaceTheme? { activeFaceTheme(themeDate ?? now, timeZone: timeZone) }
 
     /// The seasonal theme in effect now: in its window and not switched off.
-    public func faceTheme(_ settings: JSONObject, lang: String) -> FaceTheme? {
+    public func faceTheme(_ settings: JSONObject) -> FaceTheme? {
         guard settings["seasonal_faces"] as? Bool ?? true else { return nil }
-        return seasonTheme(lang)
+        return seasonTheme
     }
 }
 
@@ -101,8 +101,6 @@ public struct FaceTheme: Equatable {
     public let id: String          // strings key "theme_<id>" names it in the popover
     public let faces: [String]
     let window: Window
-    /// Only for this app language: a holiday others don't know. nil: everyone.
-    var lang: String? = nil
 
     enum Window {
         /// Same dates every year, inclusive; may cross New Year.
@@ -133,11 +131,10 @@ public struct FaceTheme: Equatable {
 public let faceThemes = [
     FaceTheme(id: "halloween", faces: ["🎃", "🧙", "🧛", "👻", "🧟", "🪦", "💀"],
               window: .dates(from: (10, 1), through: (10, 31))),
-    // Before Christmas: Dutch users get 5 December for Sinterklaas and Christmas from the 6th
     FaceTheme(id: "sinterklaas", faces: ["👞", "🥕", "🍪", "🍫", "🎁", "📦", "🥴"],
-              window: .dates(from: (11, 15), through: (12, 5)), lang: "nl"),
+              window: .dates(from: (11, 15), through: (12, 5))),
     FaceTheme(id: "christmas", faces: ["⛄", "❄️", "🎄", "🎁", "🔔", "🕯️", "🔥"],
-              window: .dates(from: (12, 5), through: (12, 25))),
+              window: .dates(from: (12, 6), through: (12, 25))),
     FaceTheme(id: "newyear", faces: ["🥂", "🍾", "🧨", "🎇", "🎆", "💥", "🔥"],
               window: .dates(from: (12, 26), through: (1, 2))),
     // All faces blue
@@ -152,14 +149,14 @@ public let faceThemes = [
               window: .easter(-2 ... 1)),      // Good Friday through Easter Monday
     // After Easter: that wins when Easter Monday is 26 April (2038)
     FaceTheme(id: "kingsday", faces: ["🧡", "👑", "🇳🇱", "🎈", "🛍️", "🍻", "🥴"],
-              window: .dates(from: (4, 26), through: (4, 27)), lang: "nl"),
+              window: .dates(from: (4, 26), through: (4, 27))),
     FaceTheme(id: "summer", faces: ["🌤️", "☀️", "😎", "🏖️", "🍦", "🥵", "🔥"],
               window: .dates(from: (6, 18), through: (6, 24))),   // the week around 21 June
 ]
 
-public func activeFaceTheme(_ date: Date, timeZone: TimeZone, lang: String) -> FaceTheme? {
+public func activeFaceTheme(_ date: Date, timeZone: TimeZone) -> FaceTheme? {
     let p = LocalParts(date, timeZone: timeZone)
-    return faceThemes.first { ($0.lang ?? lang) == lang && $0.contains(year: p.year, month: p.month, day: p.day) }
+    return faceThemes.first { $0.contains(year: p.year, month: p.month, day: p.day) }
 }
 
 public let menubarStyles = ["full", "session", "emoji"]
