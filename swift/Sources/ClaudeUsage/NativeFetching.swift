@@ -55,8 +55,41 @@ extension AppDelegate {
         }.resume()
     }
 
+    /// The "2x" config, beside the usage fetch and never in its way: at most once an
+    /// hour, and a failure only means the last known config stays. Not in fetch.js:
+    /// when Cloudflare blocks plain requests, the mark is simply not refreshed.
+    func maybeFetchRaisedLimits(_ limits: JSONObject) {
+        let now = Date()
+        if let last = raisedLimitsTriedAt, now.timeIntervalSince(last) < 600 { return }
+        guard fetchMode == .native, raisedLimitsDue(limits, now: now),
+              let org = limits["org_id"] as? String, !raisedLimitsKeyInUse.isEmpty else { return }
+        raisedLimitsTriedAt = now
+        nativeRequest(raisedLimitsPath(org: org), key: raisedLimitsKeyInUse) { [weak self] response in
+            guard let self else { return }
+            guard case .json(200, let body) = response, let config = raisedLimitsConfig(appStart: body) else {
+                self.log("raised limits: no usable response")
+                return
+            }
+            var current = loadJSONObject(self.paths.limits)
+            guard current["org_id"] as? String == org else { return }   // another account meanwhile
+            let old = current[raisedLimitsKey] as? JSONObject
+            current[raisedLimitsKey] = config ?? NSNull()
+            current[raisedLimitsCheckedKey] = pyIsoformatUTC(Date())
+            do { try saveJSONObject(current, to: self.paths.limits) } catch {
+                self.log("saving raised limits failed: \(error)")
+                return
+            }
+            if (old as NSDictionary?) != (config as NSDictionary?) {
+                self.log("raised limits: \(config.map { self.jsonText($0) } ?? "none")")
+            }
+            self.showCachedTitle()   // the open notch and the widget show the mark too
+            self.pushData()
+        }
+    }
+
     /// The same requests as fetch.js: bootstrap, then each org's usage in turn.
     func nativeFetch(key: String, generation: Int) {
+        raisedLimitsKeyInUse = key
         let current = { [weak self] in self?.fetchGeneration == generation && self?.state.fetching == true }
         nativeRequest("/api/bootstrap", key: key) { [weak self] response in
             guard let self, current() else { return }

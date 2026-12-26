@@ -28,6 +28,8 @@ struct Tokens {
         fullColor ? Self.rgb(mixRGB(dark ? (107, 147, 245) : (75, 123, 236), dark ? (58, 58, 60) : (234, 234, 234), 0.3))
                   : Color.primary.opacity(0.4)
     }
+    /// .limit-chip: the card on a tinted card, the track on a plain one
+    func chip(onTint: Bool) -> Color { onTint && fullColor ? cardBg : track }
     /// Active segment: the card; on a tinted desktop see-through, or its text disappears
     var segment: Color { fullColor ? cardBg : Color.primary.opacity(0.25) }
     var icon: Color { fullColor ? Self.hex(dark ? 0x9A9A9E : 0x8A8A8A) : .secondary } // --icon-color
@@ -52,12 +54,13 @@ struct Tokens {
 }
 
 enum Size {
-    static let space1: CGFloat = 1, space2: CGFloat = 2, space4: CGFloat = 4, space6: CGFloat = 6
+    static let space1: CGFloat = 1, space2: CGFloat = 2, space4: CGFloat = 4, space5: CGFloat = 5, space6: CGFloat = 6
     static let space8: CGFloat = 8, space10: CGFloat = 10, space12: CGFloat = 12
     static let margin: CGFloat = 16          // --space-16
     static let bar: CGFloat = 6              // --size-bar
     static let tick: CGFloat = 2             // --size-tick
     static let radiusBar: CGFloat = 3        // --radius-bar
+    static let radiusChip: CGFloat = 4       // --radius-chip
     static let dot: CGFloat = 6              // --size-dot-small
     static let button: CGFloat = 20
     static let busyOpacity = 0.6             // --opacity-busy
@@ -190,11 +193,13 @@ struct Content: View {
             VStack(alignment: .leading, spacing: Size.space10) {
                 HStack(spacing: Size.space8) {
                     Text(v.name).font(.system(size: Size.secondary, weight: .semibold)).foregroundColor(tokens.text).lineLimit(1)
+                    boostChip(v.boost)
                     Spacer(minLength: 0)
                     refresh
                 }
                 HStack(spacing: Size.space10) {
-                    Ring(pct: v.pct, size: 68, stroke: 7, tint: stressTint(dark: tokens.dark), tokens: tokens) {
+                    Ring(pct: v.pct, size: 68, stroke: 7, tint: stressTint(dark: tokens.dark), tokens: tokens,
+                         now: v.sessionElapsed, usual: v.usualPct) {
                         VStack(spacing: 0) {
                             Text(v.face).font(.system(size: Size.face))
                             Text("\(v.pct ?? 0)%")
@@ -238,6 +243,16 @@ struct Content: View {
         }
     }
 
+    /// "2x" beside the name: the session's limit is raised (.limit-chip in the popover).
+    @ViewBuilder func boostChip(_ text: String?) -> some View {
+        if let text {
+            Text(text).font(.system(size: Size.label, weight: .semibold)).foregroundColor(tokens.text)
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, Size.space5).padding(.vertical, Size.space1)
+                .background(RoundedRectangle(cornerRadius: Size.radiusChip).fill(tokens.chip(onTint: family == .systemSmall)))
+        }
+    }
+
     /// "resets {when}" with the value on its own line, bold (W1 side column).
     @ViewBuilder func bolded(_ template: String, _ value: String) -> some View {
         let parts = template.components(separatedBy: "\u{0}")
@@ -273,11 +288,14 @@ struct Content: View {
 
     func row(_ v: WidgetSourceView, week: Bool) -> some View {
         HStack(spacing: Size.space8) {
-            Ring(pct: v.pct, size: Size.rowRing, stroke: 4, tint: 0, tokens: tokens) {
+            Ring(pct: v.pct, size: Size.rowRing, stroke: 4, tint: 0, tokens: tokens, now: v.sessionElapsed) {
                 Text(v.face).font(.system(size: Size.faceXS))
             }
             VStack(alignment: .leading, spacing: 0) {
-                Text(v.name).font(.system(size: Size.body, weight: .semibold)).foregroundColor(tokens.text)
+                HStack(spacing: Size.space6) {
+                    Text(v.name).font(.system(size: Size.body, weight: .semibold)).foregroundColor(tokens.text)
+                    boostChip(v.boost)
+                }
                 Text(v.extraText.map { "💸 " + $0 } ?? fmt?.widgetCaption(v, lang: lang) ?? "")
                     .font(.system(size: Size.caption)).foregroundColor(tokens.muted)
                     .still()
@@ -376,6 +394,10 @@ struct Ring<Inner: View>: View {
     let stroke: CGFloat
     let tint: Double
     let tokens: Tokens
+    /// Elapsed share of the session: a mark across the ring (.ring-now)
+    var now: Double? = nil
+    /// Where the usual limit lies: a gap in the ring (.ring-usual)
+    var usual: Double? = nil
     @ViewBuilder let inner: () -> Inner
 
     var body: some View {
@@ -391,9 +413,23 @@ struct Ring<Inner: View>: View {
                 .opacity(p > 0 ? 1 : 0)
                 .motion(Motion.fill, value: p)
                 .accentable()
+            if let usual { mark(usual, length: stroke).blendMode(.destinationOut) }
+            if let now {
+                // Tinted desktop: mark and fill share one colour, so a gap sets it apart
+                if !tokens.fullColor { mark(now, length: stroke, width: Size.space6).blendMode(.destinationOut) }
+                mark(now, length: stroke + Size.space2).foregroundColor(tokens.text)
+            }
             inner()
         }
+        .compositingGroup()
         .frame(width: size, height: size)
+    }
+
+    /// A line across the ring at `pct` of its circle, clockwise from the top.
+    func mark(_ pct: Double, length: CGFloat, width: CGFloat = Size.tick) -> some View {
+        Capsule().frame(width: width, height: length)
+            .offset(y: -(size - stroke) / 2)
+            .rotationEffect(.degrees(pct * 3.6))
     }
 }
 

@@ -254,7 +254,8 @@ extension AppDelegate {
                     log("fetch works via \(attemptMode.label) — rest of the session stays that way")
                     fetchMode = attemptMode
                 }
-                let output = limitsOutput(parsed, now: Date())
+                let output = carryingRaisedLimits(from: loadJSONObject(paths.limits),
+                                                  into: limitsOutput(parsed, now: Date()))
                 do {
                     try saveJSONObject(output, to: paths.limits)
                     state.lastFetchError = nil
@@ -266,6 +267,7 @@ extension AppDelegate {
                 logBlockReasons(parsed, output)
                 logCedarEmber(output)
                 notifyLimits(output)
+                maybeFetchRaisedLimits(output)
             } else {
                 let error = parsed["error"] as? String ?? "unknown error"
                 log("fetch failed (\(attemptMode.label)): \(error)")

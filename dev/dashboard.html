@@ -458,6 +458,19 @@
   .source-pct:empty { display: none; }
   .source-card.no-data .source-session-reset { white-space: normal; }
   .source-updated:empty { display: none; }
+  /* Raised limits ("2x") beside the percentage they apply to */
+  .limit-chip {
+    flex-shrink: 0; align-self: center; font-size: var(--text-caption); font-weight: var(--weight-semibold);
+    color: var(--text); background: var(--card-bg); border-radius: var(--radius-chip); padding: var(--space-1) var(--space-5);
+    white-space: nowrap;
+  }
+  .week-strip .limit-chip { background: var(--track); }
+  .limit-chip[hidden] { display: none; }
+  /* On the ring: "now" in the session, and a gap where the usual limit lies */
+  .ring-now { stroke: var(--text); stroke-width: var(--size-tick); stroke-linecap: round; }
+  .ring-usual { stroke: color-mix(in srgb, var(--stress-color, var(--status-ok)) var(--stress-tint), var(--card-bg)); stroke-width: var(--size-tick); }
+  .week-now { flex-shrink: 0; margin-left: auto; font-size: var(--text-caption); line-height: 1; color: var(--muted); }
+  .week-now:empty { display: none; }
   .week-strip {
     background: var(--card-bg); border-radius: var(--radius-inset);
     padding: var(--space-8) var(--space-10) var(--space-9);
@@ -756,6 +769,10 @@
   .n-value { font-size: var(--notch-text-value); font-weight: var(--weight-bold); line-height: 1; color: var(--n-color); font-variant-numeric: tabular-nums; }
   .n-sub { font-size: var(--text-secondary); color: var(--notch-muted); font-variant-numeric: tabular-nums; }
   .n-week { display: grid; gap: var(--space-6); }
+  .n-figure, .n-week-line { display: flex; align-items: center; gap: var(--space-6); }
+  .n-card .limit-chip { color: var(--notch-text); background: var(--notch-track); }
+  .n-card .ring-now { stroke: var(--notch-text); }
+  .n-card .ring-usual { stroke: color-mix(in srgb, var(--n-color) var(--notch-tint), var(--notch-bg)); }
   .n-bar { position: relative; display: block; height: var(--space-5); border-radius: var(--radius-bar); background: var(--notch-track); }
   .n-card .n-bar { height: var(--size-bar); }
   .n-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius-bar); background: var(--n-color); }
@@ -788,6 +805,7 @@
           <circle class="donut-track" cx="32" cy="32" r="26" fill="none" stroke-width="7"/>
           <circle class="donut-fill" cx="32" cy="32" r="26" fill="none" stroke-width="7"
                   stroke-linecap="round" stroke-dasharray="0 163.4"/>
+          <g class="ring-marks"></g>
         </svg>
         <div class="donut-center"><span class="donut-face"></span></div>
       </div>
@@ -806,13 +824,13 @@
           <span class="resets-link" hidden></span>
           <span class="source-plan"></span>
         </div>
-        <div class="source-session"><span class="source-pct"></span><span class="source-session-reset"></span></div>
+        <div class="source-session"><span class="source-pct"></span><span class="limit-chip session-boost" hidden></span><span class="source-session-reset"></span></div>
         <div class="source-updated"></div>
       </div>
     </div>
     <div class="week-strip">
       <div class="week-line">
-        <span class="week-text"><span class="week-pct"></span> <span class="week-reset"></span></span>
+        <span class="week-text"><span class="week-pct"></span> <span class="limit-chip week-boost" hidden></span> <span class="week-reset"></span></span>
         <button class="week-toggle" hidden aria-expanded="false">
           <svg width="11" height="11" viewBox="0 0 15 15" fill="none" aria-hidden="true">
             <path d="M3 5.5L7.5 10 12 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -826,6 +844,7 @@
         <div class="progress-bar-extra" hidden style="width:0%"></div>
         <div class="progress-bar-tick" hidden></div>
       </div>
+      <span class="week-now"></span>
       <div class="breakdown" hidden><div class="breakdown-inner"></div></div>
     </div>
   </div>
@@ -1337,6 +1356,23 @@ function renderSources(list, zeroGeometry, problemText) {
 
 const has = v => v !== null && v !== undefined;
 
+function setBoost(el, b) {
+  el.hidden = !b;
+  el.textContent = b ? b.text : '';
+  el.title = b ? b.tip : '';
+}
+
+// Marks across a ring of stroke 7 (before its -90° turn): the usual limit, then "now"
+function ringMarks(s, centre, radius) {
+  const mark = (pct, cls, reach) => {
+    const a = pct / 100 * 2 * Math.PI, from = radius - reach, to = radius + reach;
+    const x = r => (centre + r * Math.cos(a)).toFixed(2), y = r => (centre + r * Math.sin(a)).toFixed(2);
+    return `<line class="${cls}" x1="${x(from)}" y1="${y(from)}" x2="${x(to)}" y2="${y(to)}"/>`;
+  };
+  return (has(s.session_usual) ? mark(s.session_usual, 'ring-usual', 3.5) : '')
+    + (has(s.session_elapsed) ? mark(s.session_elapsed, 'ring-now', 4.5) : '');
+}
+
 function renderSourceCard(card, s, zero, problemText) {
   const pct = has(s.session_pct) ? Math.max(0, Math.min(100, s.session_pct)) : 0;
   // No numbers at all and a problem, or a source without limits (note): neutral
@@ -1380,7 +1416,12 @@ function renderSourceCard(card, s, zero, problemText) {
       ? (has(s.session_reset) ? T('card_month', { when: s.session_reset }) : T('card_month_plain'))
     : has(s.session_reset) ? T('card_session', { when: s.session_reset }) : T('card_session_plain');
   resetEl.title = noData ? why : '';
-  card.querySelector('.source-updated').textContent = s.updated || '';
+  // Old numbers first: then "now" would be measured against an old percentage
+  card.querySelector('.source-updated').textContent = s.updated || (noData ? '' : s.session_now || '');
+  setBoost(card.querySelector('.session-boost'), noData ? null : s.session_boost);
+  setBoost(card.querySelector('.week-boost'), s.weekly_boost);
+  card.querySelector('.week-now').textContent = s.week_now || '';
+  card.querySelector('.ring-marks').innerHTML = noData ? '' : ringMarks(s, 32, 26);
 
   // Week: usage; the elapsed share of the window only as a fill in the bar (no number,
   // it read as a second weekly percentage)
@@ -2208,6 +2249,12 @@ function notchPlan(s, plan, link) {
   if (!r) return plan ? [plan] : [];
   return link && plan ? [plan + ' · ', r] : s.updated ? [r, ' · ' + s.updated] : [r];
 }
+function notchBoost(b) {
+  if (!b) return null;
+  const e = notchNode('span', 'limit-chip', b.text);
+  e.title = b.tip;
+  return e;
+}
 function notchCard(s, tag) {
   const { pct, main, value, plan } = notchParts(s);
   const own = notchPlan(s, plan, tag === 'div');
@@ -2217,16 +2264,20 @@ function notchCard(s, tag) {
   const c = 2 * Math.PI * 21, f = Math.max(0, Math.min(1, pct / 100));
   ring.innerHTML = `<svg viewBox="0 0 52 52" aria-hidden="true"><circle class="n-ring-track" cx="26" cy="26" r="21" fill="none" stroke-width="7"/>`
     + (f > 0 ? `<circle class="n-ring-fill" cx="26" cy="26" r="21" fill="none" stroke-width="7" stroke-linecap="${f < 1 ? 'round' : 'butt'}"
-         stroke-dasharray="${(f * c).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 26 26)"/>` : '') + '</svg>';
+         stroke-dasharray="${(f * c).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 26 26)"/>` : '')
+    + `<g transform="rotate(-90 26 26)">${ringMarks(s, 26, 21)}</g></svg>`;
   card.append(notchNode('span', 'n-top', ring.firstChild,
     notchNode('span', 'n-info', tag === 'div' ? (own.length ? notchNode('span', 'n-name n-plan', ...own) : null)   // the header names it
-      : notchNode('span', 'n-name', s.name, own.length ? notchNode('span', 'n-plan', ' · ', ...own) : null), value, notchNode('span', 'n-sub', main))));
+      : notchNode('span', 'n-name', s.name, own.length ? notchNode('span', 'n-plan', ' · ', ...own) : null),
+      notchNode('span', 'n-figure', value, notchBoost(s.session_boost)), notchNode('span', 'n-sub', main),
+      s.session_now && !s.updated ? notchNode('span', 'n-sub', s.session_now) : null)));
   if (has(s.weekly_pct)) {
     const b = notchBar(s.weekly_pct, s.week_elapsed);
     // The week has its own load: its fill follows the week's %, not the session's
     if (s.tone === 'stress' && !_notchData.mono) b.style.setProperty('--n-color', colorForPct(s.weekly_pct));
-    card.append(notchNode('span', 'n-week', b, notchNode('span', 'n-sub', has(s.weekly_reset)
-      ? T('notch_week', { pct: s.weekly_pct, when: s.weekly_reset }) : T('notch_week_plain', { pct: s.weekly_pct }))));
+    card.append(notchNode('span', 'n-week', b, notchNode('span', 'n-week-line', notchNode('span', 'n-sub', has(s.weekly_reset)
+      ? T('notch_week', { pct: s.weekly_pct, when: s.weekly_reset }) : T('notch_week_plain', { pct: s.weekly_pct })),
+      notchBoost(s.weekly_boost), s.week_now ? notchNode('span', 'n-sub week-now', s.week_now) : null)));
   }
   const x = notchExtra(s);
   if (x) card.append(x);
@@ -2241,7 +2292,7 @@ function notchRow(s, tag) {
     return row;
   }
   const own = notchPlan(s, plan, false);
-  const sub = main + (has(s.weekly_pct) ? ' · ' + T('notch_week_plain', { pct: s.weekly_pct }) : '');
+  const sub = (s.session_boost ? s.session_boost.text + ' · ' : '') + main + (has(s.weekly_pct) ? ' · ' + T('notch_week_plain', { pct: s.weekly_pct }) : '');
   const line = notchNode('span', 'n-sub', sub); line.title = sub;
   row.append(notchNode('span', 'n-name', s.name, notchNode('span', 'n-plan', ...(own.length ? own : ['\u00a0']))), value, notchNode('span', '', notchBar(pct), line));
   const x = notchExtra(s);

@@ -26,6 +26,18 @@ public struct WidgetWindow: Codable, Equatable {
     public init(utilization: Double, resetsAt: Date?) { self.utilization = utilization; self.resetsAt = resetsAt }
 }
 
+/// The session's limit is raised for now ("2x", RaisedLimits.swift).
+public struct WidgetBoost: Codable, Equatable {
+    /// "2", "1.5"
+    public var rate: String
+    /// Only part of the session is raised: "Up to 2x".
+    public var upTo: Bool
+    /// Where the usual limit lies in the raised one (%).
+    public var usualPct: Double?
+    /// The session's reset or the end of the raise, whichever is first.
+    public var until: Date
+}
+
 /// Plan limit full and extra usage (Claude) or paid credits (Codex) being spent.
 public struct WidgetExtra: Codable, Equatable {
     /// "extra" or "credits"
@@ -63,6 +75,9 @@ public struct WidgetSource: Codable, Equatable {
     public var week: WidgetWindow?
     /// Start of the weekly window (Claude reports it; others: reset − 7 days).
     public var weekStart: Date?
+    /// Start of the running session (Claude only: its length is known).
+    public var sessionStart: Date?
+    public var boost: WidgetBoost?
     public var fetchedAt: Date?
     public var extra: WidgetExtra?
     /// The app's own history (taak 40); nil when nothing was measured yet.
@@ -131,12 +146,17 @@ extension UsageFormatter {
             if let active = weekBreakdown(s, lang: lang)?["active"] as? JSONObject, let kind = active["kind"] as? String {
                 extra = WidgetExtra(kind: kind, pct: jsonNumber(active["pct"]))
             }
+            var sessionStart: Date? = nil, boost: WidgetBoost? = nil
+            if usesClaudeFormat(s) {
+                if let r = main?.resetsAt, sessionProgress(main, now: now) != nil { sessionStart = r - sessionLength }
+                boost = widgetBoost(s, limits: s.extras)
+            }
             return WidgetSource(
                 id: s.source.id, name: sourceName(s, lang),
                 mainKind: main?.kind == .monthly ? "month" : "session",
                 main: main.map { WidgetWindow(utilization: $0.utilization, resetsAt: $0.resetsAt) },
                 week: weekly.map { WidgetWindow(utilization: $0.utilization, resetsAt: $0.resetsAt) },
-                weekStart: weekStart, fetchedAt: s.fetchedAt, extra: extra,
+                weekStart: weekStart, sessionStart: sessionStart, boost: boost, fetchedAt: s.fetchedAt, extra: extra,
                 trend: history[s.source.id].flatMap { widgetTrend($0, lang: lang) })
         }
         var status = "ok"
@@ -176,6 +196,12 @@ public struct WidgetSourceView: Equatable {
     public let resetText: String?
     /// The reset passed after the last fetch: "reset at 14:52" (no fetch, timeline entry).
     public let resetAt: String?
+    /// "2x" or "Up to 2x" while the session's limit is raised.
+    public let boost: String?
+    /// Where the usual limit lies on the ring (%), while all of the session is raised.
+    public let usualPct: Double?
+    /// Elapsed share of the session, 0–100 (the "now" mark on the ring).
+    public let sessionElapsed: Double?
     public let weekPct: Int?
     public let weekReset: String?
     /// Elapsed share of the week, 0–100 (the time fill and tick in the week bar).
@@ -207,6 +233,11 @@ extension UsageFormatter {
                     resetAt = LocalParts(r, timeZone: timeZone).hhmm
                 }
             }
+            let boost = s.boost.flatMap { $0.until > now ? $0 : nil }
+            var sessionElapsed: Double? = nil
+            if let start = s.sessionStart, let r = s.main?.resetsAt, r > now, start < r {
+                sessionElapsed = pyRound1(max(now.timeIntervalSince(start), 0) / r.timeIntervalSince(start) * 100)
+            }
             let weekPct = s.week.map { pyInt(currentWidgetUtilization($0)) }
             var weekReset: String? = nil, elapsed: Double? = nil
             if let w = s.week, let r = w.resetsAt, r > now {
@@ -230,7 +261,9 @@ extension UsageFormatter {
             let pressure = long >= Double(weeklyThresholds.min() ?? 90) ? max(session, long) : session
             return WidgetSourceView(
                 id: s.id, name: s.name, isMonth: isMonth, pct: pct, face: faceIcon(pct ?? 0, theme: theme),
-                resetText: resetText, resetAt: resetAt, weekPct: weekPct, weekReset: weekReset, weekElapsed: elapsed,
+                resetText: resetText, resetAt: resetAt,
+                boost: boost.map { strings.t($0.upTo ? "boost_up_to" : "boost", lang, ["rate": $0.rate]) },
+                usualPct: boost?.usualPct, sessionElapsed: sessionElapsed, weekPct: weekPct, weekReset: weekReset, weekElapsed: elapsed,
                 extraText: extraText, extraPct: extraText != nil && s.extra?.kind == "extra" ? s.extra?.pct : nil,
                 updated: updated, fetchedAt: s.fetchedAt, pressure: pressure, hasTrend: s.trend != nil)
         }
@@ -298,7 +331,7 @@ public func widgetTimelineDates(_ snap: WidgetSnapshot, from: Date, quick: Bool 
     var dates: [Date] = []
     if !quick { dates = [5, 10, 15, 45, 75, 105].map { from + Double($0) * 60 } }
     for s in snap.sources {
-        dates += [s.main?.resetsAt, s.week?.resetsAt].compactMap { $0 }
+        dates += [s.main?.resetsAt, s.week?.resetsAt, s.boost?.until].compactMap { $0 }
         if let f = s.fetchedAt { dates.append(f + Double(snap.staleAfterMinutes) * 60 + 1) }
     }
     var out: [Date] = []

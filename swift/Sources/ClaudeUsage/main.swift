@@ -211,6 +211,20 @@ if args.count == 2, args[1] == "--probe-native-fetch" {
             }
         }
     }
+    // Raised limits ("2x"): only this one feature config, plus where it was found
+    let (_, _, boot) = get("/api/bootstrap", nil)
+    let orgIds = (((boot as? [String: Any])?["account"] as? [String: Any])?["memberships"] as? [[String: Any]] ?? [])
+        .compactMap { ($0["organization"] as? [String: Any])?["uuid"] as? String }
+    print("bootstrap keys: \((boot as? [String: Any] ?? [:]).keys.sorted().joined(separator: " "))")
+    for (i, org) in orgIds.enumerated() {
+        let (st, note, json) = get(raisedLimitsPath(org: org), nil)
+        let root = json as? [String: Any] ?? [:]
+        print("org \(i + 1) app_start: HTTP \(st) \(note) keys: \(root.keys.sorted().joined(separator: " "))")
+        for part in ["growthbook", "org_growthbook"] {
+            let features = (root[part] as? [String: Any])?["features"] as? [String: Any] ?? [:]
+            print("  \(part): \(features.count) features; raised limits: \(features[featureKey(raisedLimitsFeature)] ?? features[raisedLimitsFeature] ?? "absent")")
+        }
+    }
     // Key paths and value types of the usage response, never the values themselves
     print("usage-sleutels:")
     usageShape.sorted().forEach { print("  \($0)") }

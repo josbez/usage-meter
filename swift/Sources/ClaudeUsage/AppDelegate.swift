@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     })
     var serviceChecking = false
     var serviceCheckedAt: Date?
+    var raisedLimitsTriedAt: Date?
+    var raisedLimitsKeyInUse = ""   // the native fetch's session key, in memory only
     var loggedUnknownStatus = Set<String>()
     var loggedWeekWindows = Set<String>()
     /// Codex as a second source (CodexFetching.swift, taak 55c).
