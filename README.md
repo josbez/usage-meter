@@ -20,7 +20,7 @@ macOS menu bar app: how much of your AI plan is left: Claude, Claude Code, ChatG
 - Extra usage (Claude) and paid credits (ChatGPT), and when they kick in because a plan limit is full
 - Widget for the desktop and Notification Center (small, medium, large; macOS 12+, buttons and source choice on 14+)
 - Notifications at 80% / 95% session and 90% weekly
-- Signed self-updates; English and Dutch
+- Signed updates that can install themselves; English and Dutch
 
 | What your week consists of | Your usage over time | Seasonal emoji (optional) |
 |---|---|---|
@@ -43,7 +43,8 @@ macOS menu bar app: how much of your AI plan is left: Claude, Claude Code, ChatG
 
 ## Update
 
-- Orange dot on the gear → settings → **Update**
+- Settings → **Automatic updates**: installs a new version by itself, a day after release
+- Or: orange dot on the gear → settings → **Update**
 - Unsigned updates are refused
 - Installed with `install.sh` before 3.5? Nothing to do: it keeps starting at login
 
